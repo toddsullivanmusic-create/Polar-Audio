@@ -6,6 +6,7 @@
 | 🟠 | **GLOW** | Audio Unit effect | 4× oversampled saturation: Tube / Tape / Transformer / Crunch circuits, 3-band Focus, Dynamics, tilt Tone, auto-gain |
 | 🟢 | **McGEE** | Audio Unit instrument | Lo-fi analog polysynth built for the "underwater" Mk.gee-style texture: 3 alias-free oscillators (+ FM Keys), transistor-ladder filter with drive, 16 voices, unison Fat, then a Texture stage — cassette **Wobble** (wow & flutter), **Lo-fi** (12-bit / sample-rate crunch, muffle, tape saturation, hiss), **Haze** chorus, dirty gated **Room**, modulated tape delay. Sustain pedal + pitch bend. |
 | 🌈 | **PRISM** | Audio Unit effect | Four-module multi-effect pedal: **Color** (Warm, Fuzz, Crush, Fold, Sweep, Squash) → **Motion** (Chorus, Vibrato, Phaser, Tremolo, Flanger, Detune) → **Space** (Echo, Ping, Reverse, Shimmer, Multi, Grain) → **Air** (Hall, Plate, Bloom, Spring, Cassette, Glitch). Reorderable chain, XY pad with tempo-synced gesture recorder, scene A/B morph, Dice with module locks, Freeze, ducking, trails, tempo sync. 2× linear-phase oversampled drive, Hermite-interpolated delays, click-free type crossfades. White pedal-style UI. |
+| 🧭 | **NAVIG8** | Audio Unit instrument | Bowed guitar-synth engine. A continuously-bowed waveguide string (saw + rosin noise into a tuned, damped delay loop) blended with a detuned analog layer and band-limited digital waves (Glass, Choir, Organ, Air, Brass, Vox). Guitar-synth behaviour: every note scoops up into pitch and every voice drifts. Phaser → chorus → cassette tape → delay → space. 48 original presets. Radar display: bearing = pitch class, range = octave. 100 % synthesised, no samples. |
 | 🟣 | **SANCTUARY** | Audio Unit instrument | Live worship pad engine: generated pads in any key, major/minor, 5 styles, seamless key crossfade, MIDI key switching, mod-wheel swell, one-tap fade, bar-synced motion, AURA reverb built in |
 
 All four share one design system (`Shared/UI`): dark-glass panels, glowing rotary arcs, iOS-style switches, a reactive particle/aurora backdrop, factory + user presets, A/B, resizable windows with locked aspect ratio.
@@ -23,7 +24,7 @@ Every push to `main` builds the Audio Units on a macOS runner, runs Apple's `auv
    cd "$(ls -d ~/Downloads/PolarAudio-macOS*/ | head -1)" && xattr -cr . && bash "Install Polar Plugins.command"
    ```
    (Alternative: *System Settings → Privacy & Security → Security → Open Anyway*.) On older macOS, just double-click **Install Polar Plugins.command**.
-3. Open Logic Pro. Effects: *Audio Units → Polar Audio → AURA / GLOW / PRISM*. Instruments: *AU Instruments → Polar Audio → McGEE / SANCTUARY*.
+3. Open Logic Pro. Effects: *Audio Units → Polar Audio → AURA / GLOW / PRISM*. Instruments: *AU Instruments → Polar Audio → McGEE / SANCTUARY / NAVIG8*.
 
 Details and troubleshooting in `Installer/INSTALL.txt`. Versioned releases are published for `v*` tags.
 
@@ -95,3 +96,11 @@ Docs/screenshots GUI captures
 - **Dice** randomises every module that isn't **LOCK**ed; **Undo** takes it back.
 - **Freeze** holds the Space and Air tails indefinitely. **Duck** pushes delays and reverbs down while you play. **Tempo sync** snaps delay times to note values.
 - **Glitch** (Air) is a beat-repeater locked to the host grid: Chance, Slice length, and a pitch-falling Tape-stop amount.
+
+## NAVIG8 — how it plays
+
+- **SOURCE**: blend **Bow** (the bowed string), **Analog** (detuned saws + sub) and **Digital** (pick a wave). **Spread** detunes the analog layer; **Mono** + **Glide** turn it into a lead.
+- **BOW**: **Bow Attack** is the bow stroke (swell time). **Pressure** pushes more rosin and brightness into the string. **Drift** lets each voice wander off pitch on its own. **Scoop** is the guitar-synth pitch catch at the start of each note.
+- **TONE / FX**: filter with envelope, then phaser → chorus → tape → delay (dotted 1/8, host-synced) → space.
+- Sustain pedal and pitch bend (±2 st) are supported. A demo render is in `Docs/audio/NAVIG8_demo_NightFerry.wav`.
+- Fonts used in PRISM and NAVIG8 are SIL Open Font License (see `Plugins/Prism/Fonts`).

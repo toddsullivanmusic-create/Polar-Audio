@@ -42,7 +42,7 @@ public:
         setColour (juce::PopupMenu::textColourId, Palette::ink());
         setColour (juce::PopupMenu::highlightedBackgroundColourId, Palette::module (1).withAlpha (0.15f));
         setColour (juce::PopupMenu::highlightedTextColourId, Palette::ink());
-        setColour (juce::ComboBox::textColourId, Palette::ink());
+        setColour (juce::ComboBox::textColourId, juce::Colour (0xffe8f0ff));   // combos are dark glass displays
         setColour (juce::ComboBox::backgroundColourId, Palette::well());
         setColour (juce::ComboBox::arrowColourId, Palette::ink2());
         setColour (juce::Label::textColourId, Palette::ink());

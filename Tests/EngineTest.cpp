@@ -35,6 +35,8 @@ int main (int argc, char** argv)
     presetCount = (int) dynamic_cast<McGeeProcessor*> (programs)->presets.factoryPresets.size();
    #elif POLAR_TEST_Sanctuary
     presetCount = (int) dynamic_cast<SanctuaryProcessor*> (programs)->presets.factoryPresets.size();
+   #elif POLAR_TEST_Navig8
+    presetCount = (int) dynamic_cast<Navig8Processor*> (programs)->presets.factoryPresets.size();
    #elif POLAR_TEST_Prism
     // every factory preset, then every effect type of every module at a hot setting (6 extra passes)
     presetCount = (int) dynamic_cast<PrismProcessor*> (programs)->presets.factoryPresets.size() + 6;
@@ -49,6 +51,8 @@ int main (int argc, char** argv)
         dynamic_cast<GlowProcessor*> (programs)->presets.applyIndex (preset);
        #elif POLAR_TEST_McGee
         dynamic_cast<McGeeProcessor*> (programs)->presets.applyIndex (preset);
+       #elif POLAR_TEST_Navig8
+        dynamic_cast<Navig8Processor*> (programs)->presets.applyIndex (preset);
        #elif POLAR_TEST_Prism
         {
             auto* pp = dynamic_cast<PrismProcessor*> (programs);
@@ -90,7 +94,7 @@ int main (int argc, char** argv)
             }
             else
             {
-               #if POLAR_TEST_McGee
+               #if POLAR_TEST_McGee || POLAR_TEST_Navig8
                 if (pos == 0) { midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.9f), 0); midi.addEvent (juce::MidiMessage::noteOn (1, 55, 0.8f), 0); midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.8f), 0); }
                 if (pos == (int) (sr * 2.0) / block * block) { midi.addEvent (juce::MidiMessage::noteOff (1, 48), 0); midi.addEvent (juce::MidiMessage::noteOff (1, 55), 0); midi.addEvent (juce::MidiMessage::noteOff (1, 64), 0); }
                #elif POLAR_TEST_Sanctuary
