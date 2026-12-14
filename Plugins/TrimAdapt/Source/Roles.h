@@ -6,7 +6,7 @@
 // The "blocks" of the broadcast template: one role per kind of input on a church stage.
 // Sustained sources are measured as gated loudness (LUFS, ITU-R BS.1770); drums and click are measured
 // as their typical hit peak, because an average on a drum mostly measures how busy the player is.
-namespace gainlock
+namespace trimadapt
 {
 enum class Metric { Loudness = 0, Peak = 1 };
 
@@ -111,7 +111,7 @@ struct Template
 
     juce::ValueTree toTree() const
     {
-        juce::ValueTree v ("GAINLOCK_TEMPLATE");
+        juce::ValueTree v ("TRIMADAPT_TEMPLATE");
         v.setProperty ("name", name, nullptr);
         for (int i = 0; i < (int) settings.size() && i < numRoles(); ++i)
         {
@@ -131,7 +131,7 @@ struct Template
     static Template fromTree (const juce::ValueTree& v)
     {
         Template t = defaults();
-        if (! v.hasType ("GAINLOCK_TEMPLATE")) return t;
+        if (! v.hasType ("TRIMADAPT_TEMPLATE") && ! v.hasType ("GAINLOCK_TEMPLATE")) return t;   // GAINLOCK = previous name
         t.name = v.getProperty ("name", "Broadcast").toString();
         for (auto r : v)
         {
@@ -150,7 +150,7 @@ struct Template
     static juce::File folder()
     {
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                   .getChildFile ("Polar Audio").getChildFile ("GAINLOCK").getChildFile ("Templates");
+                   .getChildFile ("Polar Audio").getChildFile ("TRIMADAPT").getChildFile ("Templates");
     }
     bool save (const juce::File& f) const { f.getParentDirectory().createDirectory(); if (auto x = toTree().createXml()) return x->writeTo (f); return false; }
     static bool load (const juce::File& f, Template& out)
@@ -159,4 +159,4 @@ struct Template
         return false;
     }
 };
-} // namespace gainlock
+} // namespace trimadapt

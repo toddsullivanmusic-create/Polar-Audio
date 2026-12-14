@@ -1,10 +1,10 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 
-// GAINLOCK's interface follows Apple's Human Interface Guidelines: system grouped backgrounds, inset
+// TRIMADAPT's interface follows Apple's Human Interface Guidelines: system grouped backgrounds, inset
 // cards, San Francisco type (the macOS system font; Inter elsewhere), system colours, capsule buttons,
 // segmented controls, popup buttons, thin sliders and switches — in light and dark appearance.
-namespace gainlock::ui
+namespace trimadapt::ui
 {
 struct Theme
 {
@@ -89,6 +89,90 @@ inline void symbolInfo (juce::Graphics& g, juce::Rectangle<float> r, juce::Colou
     g.fillRoundedRectangle (r.getCentreX() - r.getWidth() * 0.06f, r.getY() + r.getHeight() * 0.42f, r.getWidth() * 0.12f, r.getHeight() * 0.36f, 1.0f);
     g.fillEllipse (r.getCentreX() - r.getWidth() * 0.07f, r.getY() + r.getHeight() * 0.2f, r.getWidth() * 0.14f, r.getWidth() * 0.14f);
 }
+
+
+// ------------------------------------------------------------------------------------------------
+// Line icons in the spirit of SF Symbols (drawn as vectors, sized to a square)
+// ------------------------------------------------------------------------------------------------
+namespace icons
+{
+inline juce::PathStrokeType stroke (float w) { return juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); }
+inline void gauge (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    const auto ctr = juce::Point<float> (r.getCentreX(), r.getY() + r.getHeight() * 0.62f); const float R = r.getWidth() * 0.46f;
+    juce::Path a; a.addCentredArc (ctr.x, ctr.y, R, R, 0, -2.2f, 2.2f, true);
+    g.setColour (c); g.strokePath (a, stroke (r.getWidth() * 0.1f));
+    g.drawLine ({ ctr, ctr.getPointOnCircumference (R * 0.7f, 0.7f) }, r.getWidth() * 0.1f);
+    g.fillEllipse (ctr.x - r.getWidth() * 0.08f, ctr.y - r.getWidth() * 0.08f, r.getWidth() * 0.16f, r.getWidth() * 0.16f);
+}
+inline void list (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c);
+    for (int i = 0; i < 3; ++i)
+    {
+        const float y = r.getY() + r.getHeight() * (0.22f + 0.28f * (float) i);
+        g.fillEllipse (r.getX() + r.getWidth() * 0.04f, y - r.getWidth() * 0.07f, r.getWidth() * 0.14f, r.getWidth() * 0.14f);
+        g.drawLine (r.getX() + r.getWidth() * 0.32f, y, r.getRight() - r.getWidth() * 0.04f, y, r.getWidth() * 0.1f);
+    }
+}
+inline void sliders (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c);
+    const float k[3] = { 0.3f, 0.7f, 0.45f };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float y = r.getY() + r.getHeight() * (0.2f + 0.3f * (float) i);
+        g.drawLine (r.getX(), y, r.getRight(), y, r.getWidth() * 0.08f);
+        const float x = r.getX() + r.getWidth() * k[i];
+        g.fillEllipse (x - r.getWidth() * 0.12f, y - r.getWidth() * 0.12f, r.getWidth() * 0.24f, r.getWidth() * 0.24f);
+    }
+}
+inline void wave (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    const float h[7] = { 0.3f, 0.6f, 1.0f, 0.75f, 0.45f, 0.8f, 0.35f };
+    g.setColour (c);
+    for (int i = 0; i < 7; ++i)
+    {
+        const float x = r.getX() + r.getWidth() * (0.08f + 0.14f * (float) i), hh = r.getHeight() * 0.8f * h[i];
+        g.drawLine (x, r.getCentreY() - hh * 0.5f, x, r.getCentreY() + hh * 0.5f, r.getWidth() * 0.09f);
+    }
+}
+inline void target (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c);
+    for (float k : { 0.46f, 0.28f }) g.drawEllipse (r.withSizeKeepingCentre (r.getWidth() * k * 2, r.getHeight() * k * 2), r.getWidth() * 0.09f);
+    g.fillEllipse (r.withSizeKeepingCentre (r.getWidth() * 0.18f, r.getHeight() * 0.18f));
+}
+inline void bolt (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    juce::Path p;
+    p.startNewSubPath (r.getX() + r.getWidth() * 0.58f, r.getY());
+    p.lineTo (r.getX() + r.getWidth() * 0.18f, r.getY() + r.getHeight() * 0.58f); p.lineTo (r.getX() + r.getWidth() * 0.48f, r.getY() + r.getHeight() * 0.58f);
+    p.lineTo (r.getX() + r.getWidth() * 0.40f, r.getBottom()); p.lineTo (r.getX() + r.getWidth() * 0.82f, r.getY() + r.getHeight() * 0.40f);
+    p.lineTo (r.getX() + r.getWidth() * 0.52f, r.getY() + r.getHeight() * 0.40f); p.closeSubPath();
+    g.setColour (c); g.fillPath (p);
+}
+inline void lock (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool closed = true)
+{
+    juce::Path sh;
+    const float cx = r.getCentreX(), w = r.getWidth();
+    sh.addCentredArc (closed ? cx : cx + w * 0.22f, r.getY() + r.getHeight() * 0.38f, w * 0.24f, w * 0.26f, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+    g.setColour (c); g.strokePath (sh, stroke (w * 0.1f));
+    g.fillRoundedRectangle (r.getX() + w * 0.14f, r.getY() + r.getHeight() * 0.44f, w * 0.72f, r.getHeight() * 0.52f, w * 0.1f);
+}
+inline void doc (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    juce::Path p; p.addRoundedRectangle (r.getX() + r.getWidth() * 0.16f, r.getY(), r.getWidth() * 0.68f, r.getHeight(), r.getWidth() * 0.1f);
+    g.setColour (c); g.strokePath (p, stroke (r.getWidth() * 0.09f));
+    for (int i = 0; i < 3; ++i) g.drawLine (r.getX() + r.getWidth() * 0.32f, r.getY() + r.getHeight() * (0.3f + 0.2f * (float) i), r.getRight() - r.getWidth() * 0.32f, r.getY() + r.getHeight() * (0.3f + 0.2f * (float) i), r.getWidth() * 0.08f);
+}
+inline void sun (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c); g.fillEllipse (r.withSizeKeepingCentre (r.getWidth() * 0.44f, r.getHeight() * 0.44f));
+    const auto ctr = r.getCentre();
+    for (int i = 0; i < 8; ++i) { const float a = juce::MathConstants<float>::twoPi * (float) i / 8.0f; g.drawLine ({ ctr.getPointOnCircumference (r.getWidth() * 0.34f, a), ctr.getPointOnCircumference (r.getWidth() * 0.48f, a) }, r.getWidth() * 0.08f); }
+}
+} // namespace icons
 
 // ------------------------------------------------------------------------------------------------
 class AppleLook : public juce::LookAndFeel_V4
@@ -207,7 +291,7 @@ public:
         juce::Path k; k.addEllipse (on ? sw.getRight() - 23.0f : sw.getX() + 2.0f, sw.getY() + 2.0f, 21.0f, 21.0f);
         juce::DropShadow (juce::Colours::black.withAlpha (0.25f), 4, { 0, 2 }).drawForPath (g, k);
         g.setColour (juce::Colours::white); g.fillPath (k);
-        g.setColour (theme.label); g.setFont (font (14.0f));
+        g.setColour (theme.label); g.setFont (font (14.0f, Weight::Medium));
         g.drawText (b.getButtonText(), r.withTrimmedRight (52.0f), juce::Justification::centredLeft);
     }
 
@@ -240,7 +324,7 @@ inline const Theme& theme (const juce::Component& c)
 // ------------------------------------------------------------------------------------------------
 // Segmented control (NSSegmentedControl / UISegmentedControl)
 // ------------------------------------------------------------------------------------------------
-class Segmented : public juce::Component
+class Segmented : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     std::function<void (int)> onChange;
@@ -280,4 +364,4 @@ public:
 private:
     juce::StringArray items; int selected = 0;
 };
-} // namespace gainlock::ui
+} // namespace trimadapt::ui

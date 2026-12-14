@@ -1,4 +1,4 @@
-// GAINLOCK verification: measurement accuracy, learn decisions, ride behaviour, role detection, and
+// TRIMADAPT verification: measurement accuracy, learn decisions, ride behaviour, role detection, and
 // instance linking. Prints PASS/FAIL per check and exits non-zero on any failure.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
@@ -15,9 +15,9 @@ static void check (bool ok, const juce::String& what, const juce::String& detail
 static constexpr double kSr = 48000.0;
 static constexpr int kBlock = 512;
 
-static std::unique_ptr<GainLockProcessor> make (int channels)
+static std::unique_ptr<TrimAdaptProcessor> make (int channels)
 {
-    std::unique_ptr<GainLockProcessor> p (dynamic_cast<GainLockProcessor*> (createPluginFilter()));
+    std::unique_ptr<TrimAdaptProcessor> p (dynamic_cast<TrimAdaptProcessor*> (createPluginFilter()));
     juce::AudioProcessor::BusesLayout layout;
     const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
     layout.inputBuses.add (set); layout.outputBuses.add (set);
@@ -26,11 +26,11 @@ static std::unique_ptr<GainLockProcessor> make (int channels)
     p->prepareToPlay (kSr, kBlock);
     return p;
 }
-static void setParam (GainLockProcessor& p, const juce::String& id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); }
+static void setParam (TrimAdaptProcessor& p, const juce::String& id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); }
 
 // feeds `seconds` of signal from gen(t) -> sample; returns max sample-to-sample output step
 template <typename Gen>
-static float run (GainLockProcessor& p, double seconds, Gen&& gen, double& t)
+static float run (TrimAdaptProcessor& p, double seconds, Gen&& gen, double& t)
 {
     juce::AudioBuffer<float> buf (p.getTotalNumInputChannels(), kBlock);
     juce::MidiBuffer midi;
@@ -59,10 +59,10 @@ static auto sine (float dbfs, double hz = 997.0)
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
-    using namespace gainlock;
+    using namespace trimadapt;
     const int leadVox = roleIndex ("leadvox"), kickIn = roleIndex ("kickin");
 
-    std::printf ("[GAINLOCK] measurement\n");
+    std::printf ("[TRIMADAPT] measurement\n");
     {
         // BS.1770 reference: a 997 Hz sine at 0 dBFS in one channel reads -3.01 LUFS
         Analyzer a; a.prepare (kSr);
@@ -75,7 +75,7 @@ int main()
         check (std::abs (l - -3.01f) < 0.1f, "K-weighted loudness, 997 Hz sine @ 0 dBFS (ref -3.01 LUFS)", juce::String (l, 2) + " LUFS");
     }
 
-    std::printf ("[GAINLOCK] learn & hold\n");
+    std::printf ("[TRIMADAPT] learn & hold\n");
     {
         auto p = make (1); setParam (*p, PLID::role, (float) leadVox); p->syncWithSession(); double t = 0;
         p->learn(); run (*p, 24.0, sine (-30.0f), t);
@@ -109,7 +109,7 @@ int main()
                "learning on silence never adds gain", juce::String (p->link.autoTrim.load(), 2) + " dB, " + statusText ((Status) p->link.status.load()));
     }
 
-    std::printf ("[GAINLOCK] drums: typical hit peak with bleed\n");
+    std::printf ("[TRIMADAPT] drums: typical hit peak with bleed\n");
     {
         auto p = make (1); setParam (*p, PLID::role, (float) kickIn); p->syncWithSession(); double t = 0;
         juce::Random rnd (7);
@@ -128,7 +128,7 @@ int main()
         check (std::abs (trim - 12.0f) < 0.6f, "kick in -> +12 dB to reach -8 dBFS typical hit", juce::String (trim, 2) + " dB");
     }
 
-    std::printf ("[GAINLOCK] auto ride\n");
+    std::printf ("[TRIMADAPT] auto ride\n");
     {
         auto p = make (1); setParam (*p, PLID::role, (float) leadVox); setParam (*p, PLID::mode, 1.0f); p->syncWithSession(); double t = 0;
         run (*p, 40.0, sine (-30.0f), t);
@@ -142,7 +142,7 @@ int main()
         check (std::abs (p->link.applied.load() - a2) < 0.01f && (Status) p->link.status.load() == Status::Waiting, "ride holds still during silence", juce::String (p->link.applied.load(), 2) + " dB");
     }
 
-    std::printf ("[GAINLOCK] role detection from Logic track names\n");
+    std::printf ("[TRIMADAPT] role detection from Logic track names\n");
     {
         const std::pair<const char*, const char*> cases[] = {
             { "Kick In", "kickin" }, { "KICK OUT", "kickout" }, { "Snr Top", "snaretop" }, { "Snare Bot", "snarebot" }, { "Tom 1", "tom1" },
@@ -161,7 +161,7 @@ int main()
         check (ok == (int) std::size (cases), "track names mapped to the right block", juce::String (ok) + "/" + juce::String ((int) std::size (cases)));
     }
 
-    std::printf ("[GAINLOCK] linked instances\n");
+    std::printf ("[TRIMADAPT] linked instances\n");
     {
         auto a = make (1), b = make (2), c = make (1);
         check (a->session->count() == 3, "three instances see each other in one session", juce::String (a->session->count()) + " linked");
@@ -181,6 +181,33 @@ int main()
         check (juce::StringArray::fromLines (csv.trim()).size() == 4, "gain sheet lists every input", juce::String (juce::StringArray::fromLines (csv.trim()).size() - 1) + " rows");
     }
 
-    std::printf ("[GAINLOCK] %s (%d failure%s)\n", failures == 0 ? "ALL GOOD" : "PROBLEMS", failures, failures == 1 ? "" : "s");
+    std::printf ("[TRIMADAPT] service features\n");
+    {
+        auto p = make (1); setParam (*p, PLID::role, (float) leadVox); p->syncWithSession(); double t = 0;
+        p->session->armAll (true);
+        run (*p, 3.0, [] (double) { return 0.0f; }, t);
+        check ((Status) p->link.status.load() == Status::Armed, "Auto-Learn waits in silence (armed)", statusText ((Status) p->link.status.load()));
+        run (*p, 24.0, sine (-30.0f), t);
+        check (std::abs (p->link.autoTrim.load() - 15.0f) < 0.3f && ! p->link.armed.load(), "Auto-Learn starts on first signal and locks the trim", juce::String (p->link.autoTrim.load(), 2) + " dB");
+
+        setParam (*p, PLID::compare, 1.0f);
+        run (*p, 0.5, sine (-30.0f), t);
+        check (std::abs (p->link.applied.load()) < 0.05f, "Compare plays the raw board gain", juce::String (p->link.applied.load(), 2) + " dB");
+        setParam (*p, PLID::compare, 0.0f);
+        run (*p, 0.5, sine (-30.0f), t);
+        check (std::abs (p->link.applied.load() - 15.0f) < 0.3f, "Compare off returns to the locked gain", juce::String (p->link.applied.load(), 2) + " dB");
+
+        p->session->setLocked (true);
+        setParam (*p, PLID::mode, 2.0f); setParam (*p, PLID::trim, 6.0f); p->learn(); p->resetLearning();
+        run (*p, 3.0, sine (-20.0f), t);
+        check (std::abs (p->link.applied.load() - 15.0f) < 0.3f, "Service lock: mode, trim, learn and reset cannot move the gain", juce::String (p->link.applied.load(), 2) + " dB");
+        p->session->setLocked (false);
+        setParam (*p, PLID::mode, 0.0f); setParam (*p, PLID::trim, 0.0f);
+
+        run (*p, 0.2, [] (double tt) { return (float) std::sin (2.0 * juce::MathConstants<double>::pi * 100.0 * tt); }, t);
+        check (p->link.clippedRecently(), "a clipping preamp is flagged", "");
+    }
+
+    std::printf ("[TRIMADAPT] %s (%d failure%s)\n", failures == 0 ? "ALL GOOD" : "PROBLEMS", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

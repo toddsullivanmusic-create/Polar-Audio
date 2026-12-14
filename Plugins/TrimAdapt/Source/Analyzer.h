@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Level analysis for GAINLOCK, all on the audio thread, allocation-free after prepare().
+// Level analysis for TRIMADAPT, all on the audio thread, allocation-free after prepare().
 //
 // Loudness: ITU-R BS.1770 K-weighting (pre-filter shelf + RLB high-pass), 400 ms blocks every 100 ms,
 //           channel energies summed. "Gated loudness" over a window uses an absolute gate (-60 LUFS here,
@@ -14,7 +14,7 @@
 //           previous hop, above -60 dBFS); its value is the max of the onset hop and the next one.
 //           The typical hit = median of hits within 12 dB of the 90th percentile, which throws away
 //           bleed from other drums and ghost notes while ignoring the occasional rim-shot outlier.
-namespace gainlock
+namespace trimadapt
 {
 struct Biquad
 {
@@ -193,4 +193,4 @@ private:
     std::vector<float> learnBlocks, learnHits, rideBlocks, rideHits, scratch;
     int rideBlockN = 0, rideBlockW = 0, rideHitN = 0, rideHitW = 0;
 };
-} // namespace gainlock
+} // namespace trimadapt

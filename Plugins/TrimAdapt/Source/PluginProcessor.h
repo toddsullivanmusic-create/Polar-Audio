@@ -5,16 +5,16 @@
 
 namespace PLID
 {
-static const juce::String role = "role", mode = "mode", trim = "trim";
+static const juce::String role = "role", mode = "mode", trim = "trim", compare = "compare";
 }
 
-class GainLockProcessor : public juce::AudioProcessor, private juce::Timer
+class TrimAdaptProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     enum Mode { LearnHold = 0, AutoRide = 1, Manual = 2 };
 
-    GainLockProcessor();
-    ~GainLockProcessor() override;
+    TrimAdaptProcessor();
+    ~TrimAdaptProcessor() override;
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -23,7 +23,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "GAINLOCK"; }
+    const juce::String getName() const override { return "TRIMADAPT"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -47,8 +47,8 @@ public:
     void syncWithSession();
 
     juce::AudioProcessorValueTreeState apvts;
-    juce::SharedResourcePointer<gainlock::Session> session;
-    gainlock::ChannelLink link;
+    juce::SharedResourcePointer<trimadapt::Session> session;
+    trimadapt::ChannelLink link;
 
     // UI history (one point per 100 ms): raw live level and result level
     static constexpr int kHistory = 600;
@@ -63,7 +63,7 @@ private:
     void decide (float measured);
     float p (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
-    gainlock::Analyzer analyzer;
+    trimadapt::Analyzer analyzer;
     double sr = 48000;
 
     // settings for the resolved role, published by syncWithSession() for the audio thread
@@ -76,7 +76,9 @@ private:
     float autoTarget = 0.0f, autoCurrent = 0.0f, gainDb = 0.0f;
     float measLoud = -120.0f, measHit = -120.0f; bool validLoud = false, validHit = false;
     int hopCounter = 0;
-    gainlock::Status status = gainlock::Status::Ready;
+    bool lastCompare = false, wasLocked = false;
+    float frozenTarget = 0.0f, lastNormal = 0.0f;
+    trimadapt::Status status = trimadapt::Status::Ready;
     std::atomic<bool> restoredPending { false };
     std::atomic<float> restoredAuto { 0 }, restoredLoud { -120 }, restoredHit { -120 };
     std::atomic<int> restoredFlags { 0 }, restoredStatus { 0 };
@@ -84,5 +86,5 @@ private:
     juce::String trackName, nameOverride;
     mutable juce::SpinLock trackLock;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GainLockProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrimAdaptProcessor)
 };

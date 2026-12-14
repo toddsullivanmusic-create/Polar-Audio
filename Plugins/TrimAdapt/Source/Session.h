@@ -3,13 +3,13 @@
 #include <atomic>
 #include <mutex>
 
-// Every GAINLOCK instance in a Logic project lives in the same process and the same loaded plugin
+// Every TRIMADAPT instance in a Logic project lives in the same process and the same loaded plugin
 // binary, so they can share one Session object. Each instance publishes a ChannelLink (its name, role,
 // readings, trim, status); any instance's editor can show and command all of them, and the template
 // is shared so editing it anywhere re-targets every input at once.
-namespace gainlock
+namespace trimadapt
 {
-enum class Status { Ready = 0, Learning, InWindow, Corrected, OutOfRange, Riding, Waiting, NotEnough, Manual };
+enum class Status { Ready = 0, Learning, InWindow, Corrected, OutOfRange, Riding, Waiting, NotEnough, Manual, Armed };
 
 inline const char* statusText (Status s)
 {
@@ -23,6 +23,7 @@ inline const char* statusText (Status s)
         case Status::Riding:     return "RIDING";
         case Status::Waiting:    return "WAITING";
         case Status::NotEnough:  return "NO SIGNAL";
+        case Status::Armed:      return "ARMED";
         default:                 return "MANUAL";
     }
 }
@@ -37,6 +38,13 @@ struct ChannelLink
     // requests from other editors, applied by the owning instance on its message-thread timer
     std::atomic<int> roleRequest { -1 }, modeRequest { -1 };
     std::atomic<bool> learnRequest { false }, resetRequest { false };
+    std::atomic<bool> armed { false };                 // Auto-Learn: start learning when this source first plays
+    std::atomic<juce::uint32> clipTime { 0 };          // ms counter of the last input sample at or above -0.1 dBFS
+    bool clippedRecently (juce::uint32 windowMs = 5000) const
+    {
+        const auto t = clipTime.load();
+        return t != 0 && juce::Time::getMillisecondCounter() - t < windowMs;
+    }
 
     juce::String getName() const { const juce::SpinLock::ScopedLockType l (nameLock); return name; }
     void setName (const juce::String& n) { const juce::SpinLock::ScopedLockType l (nameLock); name = n; }
@@ -70,6 +78,12 @@ public:
     void learnAll()            { for (auto* l : snapshot()) l->learnRequest.store (true); }
     void resetAll()            { for (auto* l : snapshot()) l->resetRequest.store (true); }
     void setModeAll (int mode) { for (auto* l : snapshot()) l->modeRequest.store (mode); }
+    void armAll (bool on)      { for (auto* l : snapshot()) l->armed.store (on); }
+    bool anyArmed()            { for (auto* l : snapshot()) if (l->armed.load()) return true; return false; }
+
+    // Service lock: freezes every trim (no learn, reset, ride or template re-evaluation) until unlocked
+    void setLocked (bool on) { locked.store (on); }
+    bool isLocked() const { return locked.load(); }
 
     // Gain sheet: what to change on the board, per input. Returns CSV text.
     juce::String gainSheetCSV()
@@ -102,5 +116,6 @@ private:
     Template tmpl = Template::defaults();
     bool adopted = false;
     std::atomic<int> version { 1 };
+    std::atomic<bool> locked { false };
 };
-} // namespace gainlock
+} // namespace trimadapt

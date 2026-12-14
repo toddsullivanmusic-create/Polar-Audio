@@ -29,7 +29,7 @@ jobs:
           for t in TestAura TestGlow TestMcGee TestSanctuary TestPrism TestNavig8; do
             ./build/Tests/${t}_artefacts/Release/$t build/renders
           done
-          ./build/Tests/TestGainLock_artefacts/Release/TestGainLock
+          ./build/Tests/TestTrimAdapt_artefacts/Release/TestTrimAdapt
 
       - name: Audio Unit validation (auval, exactly what Logic runs)
         run: |
@@ -48,7 +48,7 @@ jobs:
         run: |
           set -e
           mkdir -p dist/Components dist/VST3
-          for p in Aura Glow McGee Sanctuary Prism Navig8 GainLock; do
+          for p in Aura Glow McGee Sanctuary Prism Navig8 TrimAdapt; do
             cp -R build/Plugins/$p/${p}_artefacts/Release/AU/$p.component dist/Components/
             cp -R build/Plugins/$p/${p}_artefacts/Release/VST3/$p.vst3 dist/VST3/
           done
@@ -59,7 +59,7 @@ jobs:
           chmod +x "dist/Install Polar Plugins.command"
           cd dist && zip -ry ../PolarAudio-macOS.zip . && cd ..
           # one zip per plugin, so a new plugin can be downloaded on its own
-          for p in Aura Glow McGee Sanctuary Prism Navig8 GainLock; do
+          for p in Aura Glow McGee Sanctuary Prism Navig8 TrimAdapt; do
             rm -rf single && mkdir -p single/Components single/VST3
             cp -R dist/Components/$p.component single/Components/
             cp -R dist/VST3/$p.vst3 single/VST3/
@@ -82,7 +82,7 @@ jobs:
           prerelease: true
           files: "*.zip"
           body: |
-            Latest build of AURA, GLOW, McGEE, SANCTUARY, PRISM, NAVIG8 and GAINLOCK from `main` (commit ${{ github.sha }}).
+            Latest build of AURA, GLOW, McGEE, SANCTUARY, PRISM, NAVIG8 and TRIMADAPT from `main` (commit ${{ github.sha }}).
             Audio Units + VST3, universal (Apple Silicon + Intel), validated with `auval` on the build machine.
 
             **Download:** `PolarAudio-macOS.zip` = all plugins, or `Polar-<Name>-macOS.zip` for just one (e.g. `Polar-Prism-macOS.zip`).

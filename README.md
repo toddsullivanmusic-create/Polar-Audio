@@ -7,7 +7,7 @@
 | 🟢 | **McGEE** | Audio Unit instrument | Lo-fi analog polysynth built for the "underwater" Mk.gee-style texture: 3 alias-free oscillators (+ FM Keys), transistor-ladder filter with drive, 16 voices, unison Fat, then a Texture stage — cassette **Wobble** (wow & flutter), **Lo-fi** (12-bit / sample-rate crunch, muffle, tape saturation, hiss), **Haze** chorus, dirty gated **Room**, modulated tape delay. Sustain pedal + pitch bend. |
 | 🌈 | **PRISM** | Audio Unit effect | Four-module multi-effect pedal: **Color** (Warm, Fuzz, Crush, Fold, Sweep, Squash) → **Motion** (Chorus, Vibrato, Phaser, Tremolo, Flanger, Detune) → **Space** (Echo, Ping, Reverse, Shimmer, Multi, Grain) → **Air** (Hall, Plate, Bloom, Spring, Cassette, Glitch). Reorderable chain, XY pad with tempo-synced gesture recorder, scene A/B morph, Dice with module locks, Freeze, ducking, trails, tempo sync. 2× linear-phase oversampled drive, Hermite-interpolated delays, click-free type crossfades. White pedal-style UI. |
 | 🧭 | **NAVIG8** | Audio Unit instrument | Bowed guitar-synth engine. A continuously-bowed waveguide string (saw + rosin noise into a tuned, damped delay loop) blended with a detuned analog layer and band-limited digital waves (Glass, Choir, Organ, Air, Brass, Vox). Guitar-synth behaviour: every note scoops up into pitch and every voice drifts. Phaser → chorus → cassette tape → delay → space. 48 original presets. Radar display: bearing = pitch class, range = octave. 100 % synthesised, no samples. |
-| 🔒 | **GAINLOCK** | Audio Unit effect | Input gain compensation for live-stream / broadcast mixes. Insert first on every input: each instance measures the raw input (gated LUFS for sustained sources, typical hit peak for drums and click), compares it with the shared template, and trims it into the window. Learn & Hold, Auto Ride or Manual. Every instance in the project is linked: SESSION view shows all inputs, LEARN ALL, ALL RIDE, and exports a Gain Sheet CSV of preamp changes for the board. Roles auto-detected from Logic track names. |
+| 🔒 | **TRIMADAPT** | Audio Unit effect | Input gain compensation for live-stream / broadcast mixes. Insert first on every input: each instance measures the raw input (gated LUFS for sustained sources, typical hit peak for drums and click), compares it with the shared template, and trims it into the window. Learn & Hold, Auto Ride or Manual. Every instance in the project is linked: the SESSION dashboard shows every input, with Learn All, Set All Modes and a Gain Sheet CSV of preamp changes for the board. Auto-Learn, Lock Trims for the service, Raw/Locked compare and a clip alert. Roles are auto-detected from Logic track names. |
 | 🟣 | **SANCTUARY** | Audio Unit instrument | Live worship pad engine: generated pads in any key, major/minor, 5 styles, seamless key crossfade, MIDI key switching, mod-wheel swell, one-tap fade, bar-synced motion, AURA reverb built in |
 
 All four share one design system (`Shared/UI`): dark-glass panels, glowing rotary arcs, iOS-style switches, a reactive particle/aurora backdrop, factory + user presets, A/B, resizable windows with locked aspect ratio.
@@ -25,7 +25,7 @@ Every push to `main` builds the Audio Units on a macOS runner, runs Apple's `auv
    cd "$(ls -d ~/Downloads/PolarAudio-macOS*/ | head -1)" && xattr -cr . && bash "Install Polar Plugins.command"
    ```
    (Alternative: *System Settings → Privacy & Security → Security → Open Anyway*.) On older macOS, just double-click **Install Polar Plugins.command**.
-3. Open Logic Pro. Effects: *Audio Units → Polar Audio → AURA / GLOW / PRISM / GAINLOCK*. Instruments: *AU Instruments → Polar Audio → McGEE / SANCTUARY / NAVIG8*.
+3. Open Logic Pro. Effects: *Audio Units → Polar Audio → AURA / GLOW / PRISM / TRIMADAPT*. Instruments: *AU Instruments → Polar Audio → McGEE / SANCTUARY / NAVIG8*.
 
 Details and troubleshooting in `Installer/INSTALL.txt`. Versioned releases are published for `v*` tags.
 
@@ -106,12 +106,25 @@ Docs/screenshots GUI captures
 - Sustain pedal and pitch bend (±2 st) are supported. A demo render is in `Docs/audio/NAVIG8_demo_NightFerry.wav`.
 - Fonts used in PRISM and NAVIG8 are SIL Open Font License (see `Plugins/Prism/Fonts`).
 
-## GAINLOCK — weekly setup
+## TRIMADAPT — weekly setup
 
-1. In your broadcast template project, insert **GAINLOCK as the first plugin on every input** (inserts are pre-fader, so it hears the input exactly as gained on the board). Leave Role on **Auto**: it reads the Logic track name ("Kick In", "Snr Top", "LV1", "EG L", "ProPres", "MD TB"...) and picks the block.
-2. Open any instance → **TEMPLATE** to set targets once for your team: per block, the target (LUFS or hit-peak dBFS), the window (± dB where nothing is changed), max trim, and learn time. Save it as a `.gainlock` file; it's also stored in the project.
-3. Each week at soundcheck / first song: **SESSION → LEARN ALL**. Every input listens for its learn time, then locks a trim: 0 dB if the board is already inside the window, otherwise exactly what's needed (capped at max trim, flagged OUT OF RANGE beyond that).
-4. **EXPORT GAIN SHEET** writes `~/Documents/Polar Audio/GAINLOCK/Gain Sheets/GainSheet_<date>.csv` — which preamps to raise or lower, and by how much.
-5. Optional: **ALL RIDE** keeps listening and gently re-trims (≤ 1.5 dB/s) only when an input leaves its window; it freezes during silence.
+![TrimAdapt channel view](Docs/screenshots/TrimAdapt-Channel-Light.png)
+![TrimAdapt session dashboard](Docs/screenshots/TrimAdapt-Session-Dark.png)
 
-Measurement: gated loudness per ITU-R BS.1770 (K-weighting, 400 ms blocks, −60 LUFS absolute and −10 LU relative gates) for sustained sources; for drums and click, the median of real hits within 12 dB of the loudest, which rejects bleed and ghost notes. Verified by `Tests/GainLockTest.cpp`.
+1. In your broadcast template project, insert **TrimAdapt as the first plugin on every input** (inserts are pre-fader, so it hears the input exactly as gained on the board). Leave Role on **Auto**: it reads the Logic track name ("Kick In", "Snr Top", "LV1", "EG L", "ProPres", "MD TB"...) and picks the block.
+2. Open any instance → **Template** to set targets once for your team: per block, the target (LUFS or hit-peak dBFS), the window (± dB where nothing is changed), max trim, and learn time. Save it as a `.trimadapt` file; it's also stored in the project.
+3. Each week at soundcheck, either press **Session → Learn All** while the band plays, or turn on **Auto-Learn** in the sidebar before the band starts: each input then learns on its own the moment its source plays. Every input listens for its learn time, then locks a trim: 0 dB if the board is already inside the window, otherwise exactly what's needed (capped at max trim, flagged OUT OF RANGE beyond that).
+4. **Export...** writes `~/Documents/Polar Audio/TRIMADAPT/Gain Sheets/GainSheet_<date>.csv`, which lists the preamps to raise or lower and by how much.
+5. Before the service, turn on **Lock Trims**. Every gain is frozen, and no learn, ride, mode or template change can move it until you unlock.
+
+Other tools:
+
+- **Compare (Locked / Raw)**: an A/B switch that plays the input as gained on the board or after TrimAdapt.
+- **Clip alert**: a red CLIP badge appears on any input whose preamp hit 0 dBFS in the last 5 seconds. Lower that preamp at the board, because TrimAdapt sits after the converter and can't undo clipping.
+- **Auto Ride** mode keeps listening and gently re-trims (≤ 1.5 dB/s), and only when an input leaves its window. It freezes during silence.
+- The **Session** dashboard filters by Vocals / Instruments / Drums / Playback / Comms. Right-click a row to learn, arm, reset, or change role or mode for that input.
+- Light and dark appearance follow macOS, or you can pick one in the sidebar.
+
+Measurement: gated loudness per ITU-R BS.1770 (K-weighting, 400 ms blocks, −60 LUFS absolute and −10 LU relative gates) for sustained sources; for drums and click, the median of real hits within 12 dB of the loudest, which rejects bleed and ghost notes. Verified by `Tests/TrimAdaptTest.cpp`.
+
+If you installed the earlier **GainLock** build, the installer removes it. TrimAdapt keeps the same plugin ID, so existing projects open with TrimAdapt in place.

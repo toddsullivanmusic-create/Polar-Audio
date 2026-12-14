@@ -2,7 +2,7 @@
 #include "PluginProcessor.h"
 #include "AppleLook.h"
 
-namespace gainlock::ui
+namespace trimadapt::ui
 {
 inline juce::Colour statusColour (const Theme& t, Status s)
 {
@@ -11,7 +11,7 @@ inline juce::Colour statusColour (const Theme& t, Status s)
         case Status::InWindow: return t.green;
         case Status::Corrected: case Status::Riding: return t.orange;
         case Status::OutOfRange: case Status::NotEnough: return t.red;
-        case Status::Learning: return t.blue;
+        case Status::Learning: case Status::Armed: return t.blue;
         default: return t.label2;
     }
 }
@@ -19,11 +19,11 @@ inline juce::String statusTitle (Status s)
 {
     switch (s)
     {
-        case Status::Ready: return "Ready";          case Status::Learning: return "Listening";
-        case Status::InWindow: return "In Window";   case Status::Corrected: return "Corrected";
+        case Status::Ready: return "Ready";             case Status::Learning: return "Listening";
+        case Status::InWindow: return "In Window";      case Status::Corrected: return "Corrected";
         case Status::OutOfRange: return "Out of Range"; case Status::Riding: return "Riding";
-        case Status::Waiting: return "Waiting";      case Status::NotEnough: return "No Signal";
-        default: return "Manual";
+        case Status::Waiting: return "Waiting";         case Status::NotEnough: return "No Signal";
+        case Status::Armed: return "Armed";             default: return "Manual";
     }
 }
 inline juce::String unitFor (int metric) { return metric == 0 ? "LUFS" : "dBFS"; }
@@ -32,8 +32,15 @@ inline juce::String signedDb (float v, int dp = 1)
     if (std::abs (v) < 0.05f) return juce::String (0.0f, dp);
     return (v > 0 ? "+" : juce::String::fromUTF8 ("\xe2\x88\x92")) + juce::String (std::abs (v), dp);
 }
+inline juce::String minus (float v, int dp = 1) { return v < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-v, dp) : juce::String (v, dp); }
 
-// Numeric field for the template: rounded field; drag, scroll or double-click to type
+// eased value for smooth, Apple-like number and gauge motion
+struct Eased
+{
+    float v = 0; bool init = false;
+    float step (float target, float k = 0.22f) { if (! init || std::abs (target - v) > 40.0f) { v = target; init = true; } else v += (target - v) * k; return v; }
+};
+
 class NumberField : public juce::Component
 {
 public:
@@ -49,19 +56,8 @@ public:
     }
     void setValue (float v) { value = v; repaint(); }
     void setSuffix (const juce::String& s) { if (s != suffix) { suffix = s; repaint(); } }
-    void paint (juce::Graphics& g) override
-    {
-        const auto& t = theme (*this);
-        auto b = getLocalBounds().toFloat().reduced (0, 4);
-        g.setColour (isMouseOverOrDragging() ? t.fill.withMultipliedAlpha (1.5f) : t.fill2); g.fillRoundedRectangle (b, 6.0f);
-        auto text = b.reduced (10, 0);
-        g.setColour (t.label2); g.setFont (font (12.0f));
-        g.drawText (suffix, text, juce::Justification::centredRight);
-        g.setColour (t.label); g.setFont (font (14.0f, Weight::Medium));
-        g.drawText (juce::String (value, st < 1.0f ? 1 : 0), text.withTrimmedRight (suffix.isEmpty() ? 0.0f : (float) juce::GlyphArrangement::getStringWidthInt (font (12.0f), suffix) + 5.0f),
-                    juce::Justification::centredRight);
-    }
-    void resized() override { editor.setBounds (getLocalBounds().reduced (0, 4)); editor.setFont (font (14.0f, Weight::Medium)); }
+    void paint (juce::Graphics& g) override;
+    void resized() override { editor.setBounds (getLocalBounds().reduced (0, 5)); editor.setFont (font (14.0f, Weight::Medium)); }
     void mouseDown (const juce::MouseEvent& e) override { lastY = e.position.y; }
     void mouseDrag (const juce::MouseEvent& e) override
     {
@@ -82,34 +78,38 @@ private:
 };
 
 void drawWindowBar (juce::Graphics& g, const Theme& t, juce::Rectangle<float> r, float lo, float hi, float target, float tol,
-                    float measured, bool measuredValid, float live, float result, bool big);
+                    float measured, bool measuredValid, float live, float result);
+void drawRing (juce::Graphics& g, const Theme& t, juce::Point<float> c, float R, float width, float lo, float hi, float target, float tol,
+               float measured, bool valid, float live, float result, float progress);
 
+class Sidebar;
 class ChannelView;
 class SessionView;
 class TemplateView;
-} // namespace gainlock::ui
+} // namespace trimadapt::ui
 
-class GainLockEditor : public juce::AudioProcessorEditor, private juce::Timer
+class TrimAdaptEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    explicit GainLockEditor (GainLockProcessor&);
-    ~GainLockEditor() override;
+    explicit TrimAdaptEditor (TrimAdaptProcessor&);
+    ~TrimAdaptEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
-    void showTab (int t);
+    void showPage (int p, bool animate = true);
+    void setAppearance (int a);
+    int appearance() const { return (int) proc.apvts.state.getProperty ("appearance", 0); }
+    int page = 0;
 
-    GainLockProcessor& proc;
+    TrimAdaptProcessor& proc;
 
 private:
     void timerCallback() override;
     void applyAppearance();
-    gainlock::ui::AppleLook look;
+    trimadapt::ui::AppleLook look;
     juce::TooltipWindow tooltips { this, 500 };
-    gainlock::ui::Segmented tabs { { "Channel", "Session", "Template" } };
-    juce::TextButton appearanceButton;
-    std::unique_ptr<gainlock::ui::ChannelView> channel;
-    std::unique_ptr<gainlock::ui::SessionView> sessionView;
-    std::unique_ptr<gainlock::ui::TemplateView> templateView;
-    int tab = 0;
+    std::unique_ptr<trimadapt::ui::Sidebar> sidebar;
+    std::unique_ptr<trimadapt::ui::ChannelView> channel;
+    std::unique_ptr<trimadapt::ui::SessionView> sessionView;
+    std::unique_ptr<trimadapt::ui::TemplateView> templateView;
     bool darkShown = false;
 };
