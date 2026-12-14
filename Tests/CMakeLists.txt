@@ -29,4 +29,4 @@ target_sources(TestGainLock PRIVATE GainLockTest.cpp ../Plugins/GainLock/Source/
 target_include_directories(TestGainLock PRIVATE ../Plugins/GainLock/Source ../Plugins/Prism/Source ../Shared)
 target_compile_definitions(TestGainLock PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="GainLock" JucePlugin_ManufacturerCode=0x506f6c72 JucePlugin_PluginCode=0x476e6c31 JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=0 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0 JucePlugin_Manufacturer="Polar" JucePlugin_VersionString="1.0.0" JucePlugin_VersionCode=0x10000 JucePlugin_Desc="t" JucePlugin_AUMainType=0)
-target_link_libraries(TestGainLock PRIVATE PrismFonts juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats juce::juce_recommended_config_flags)
+target_link_libraries(TestGainLock PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats juce::juce_recommended_config_flags)

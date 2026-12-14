@@ -1,54 +1,67 @@
 #pragma once
 #include "PluginProcessor.h"
-#include "UI/PrismLook.h"
-#include "UI/ConsoleKnob.h"
+#include "AppleLook.h"
 
 namespace gainlock::ui
 {
-using namespace prism::ui;
-inline juce::Colour star()    { return juce::Colour (0xff2f80ed); }   // GAINLOCK blue
-inline juce::Colour okGreen() { return juce::Colour (0xff2ed47a); }
-inline juce::Colour amber()   { return juce::Colour (0xfff5a623); }
-inline juce::Colour alarm()   { return juce::Colour (0xffff4d4f); }
-inline juce::Colour statusColour (Status s)
+inline juce::Colour statusColour (const Theme& t, Status s)
 {
     switch (s)
     {
-        case Status::InWindow: return okGreen();
-        case Status::Corrected: case Status::Riding: return amber();
-        case Status::OutOfRange: case Status::NotEnough: return alarm();
-        case Status::Learning: return star();
-        default: return juce::Colour (0xff9aa3b5);
+        case Status::InWindow: return t.green;
+        case Status::Corrected: case Status::Riding: return t.orange;
+        case Status::OutOfRange: case Status::NotEnough: return t.red;
+        case Status::Learning: return t.blue;
+        default: return t.label2;
     }
 }
-inline juce::String unitFor (int metric) { return metric == 0 ? "LUFS" : "dBFS pk"; }
-inline juce::String signedDb (float v, int dp = 1) { return (v > 0.05f ? "+" : (v < -0.05f ? "" : juce::String (juce::CharPointer_UTF8 ("\xc2\xb1")))) + juce::String (v, dp); }
+inline juce::String statusTitle (Status s)
+{
+    switch (s)
+    {
+        case Status::Ready: return "Ready";          case Status::Learning: return "Listening";
+        case Status::InWindow: return "In Window";   case Status::Corrected: return "Corrected";
+        case Status::OutOfRange: return "Out of Range"; case Status::Riding: return "Riding";
+        case Status::Waiting: return "Waiting";      case Status::NotEnough: return "No Signal";
+        default: return "Manual";
+    }
+}
+inline juce::String unitFor (int metric) { return metric == 0 ? "LUFS" : "dBFS"; }
+inline juce::String signedDb (float v, int dp = 1)
+{
+    if (std::abs (v) < 0.05f) return juce::String (0.0f, dp);
+    return (v > 0 ? "+" : juce::String::fromUTF8 ("\xe2\x88\x92")) + juce::String (std::abs (v), dp);
+}
 
-// Numeric cell for the template sheet: drag up/down, scroll, double-click to type
-class NumberCell : public juce::Component
+// Numeric field for the template: rounded field; drag, scroll or double-click to type
+class NumberField : public juce::Component
 {
 public:
     std::function<void (float)> onChange;
-    NumberCell (float lo, float hi, float step, juce::String suffix) : mn (lo), mx (hi), st (step), suf (std::move (suffix))
+    NumberField (float lo, float hi, float step, juce::String unit) : mn (lo), mx (hi), st (step), suffix (std::move (unit))
     {
         setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-        editor.setJustification (juce::Justification::centred);
-        editor.setFont (fonts::mono (12.0f));
+        editor.setJustification (juce::Justification::centredRight);
         editor.onReturnKey = [this] { commit(); };
         editor.onFocusLost = [this] { commit(); };
         editor.onEscapeKey = [this] { editor.setVisible (false); };
         addChildComponent (editor);
     }
     void setValue (float v) { value = v; repaint(); }
+    void setSuffix (const juce::String& s) { if (s != suffix) { suffix = s; repaint(); } }
     void paint (juce::Graphics& g) override
     {
-        auto b = getLocalBounds().toFloat().reduced (2, 3);
-        g.setColour (juce::Colour (0xff15171c)); g.fillRoundedRectangle (b, 5.0f);
-        g.setColour (isMouseOverOrDragging() ? star() : juce::Colours::white.withAlpha (0.08f)); g.drawRoundedRectangle (b, 5.0f, 1.0f);
-        g.setColour (juce::Colour (0xffe8f0ff)); g.setFont (fonts::mono (12.0f));
-        g.drawText (juce::String (value, st < 1.0f ? 1 : 0) + suf, b, juce::Justification::centred);
+        const auto& t = theme (*this);
+        auto b = getLocalBounds().toFloat().reduced (0, 4);
+        g.setColour (isMouseOverOrDragging() ? t.fill.withMultipliedAlpha (1.5f) : t.fill2); g.fillRoundedRectangle (b, 6.0f);
+        auto text = b.reduced (10, 0);
+        g.setColour (t.label2); g.setFont (font (12.0f));
+        g.drawText (suffix, text, juce::Justification::centredRight);
+        g.setColour (t.label); g.setFont (font (14.0f, Weight::Medium));
+        g.drawText (juce::String (value, st < 1.0f ? 1 : 0), text.withTrimmedRight (suffix.isEmpty() ? 0.0f : (float) juce::GlyphArrangement::getStringWidthInt (font (12.0f), suffix) + 5.0f),
+                    juce::Justification::centredRight);
     }
-    void resized() override { editor.setBounds (getLocalBounds().reduced (2, 3)); }
+    void resized() override { editor.setBounds (getLocalBounds().reduced (0, 4)); editor.setFont (font (14.0f, Weight::Medium)); }
     void mouseDown (const juce::MouseEvent& e) override { lastY = e.position.y; }
     void mouseDrag (const juce::MouseEvent& e) override
     {
@@ -64,13 +77,12 @@ public:
 private:
     void commit() { if (! editor.isVisible()) return; editor.setVisible (false); set (editor.getText().getFloatValue()); }
     void set (float v) { v = juce::jlimit (mn, mx, std::round (v / st) * st); if (v != value) { value = v; repaint(); if (onChange) onChange (v); } }
-    float value = 0, mn, mx, st, lastY = 0; juce::String suf;
+    float value = 0, mn, mx, st, lastY = 0; juce::String suffix;
     juce::TextEditor editor;
 };
 
-// Horizontal "target window" scale used in both the channel display and session rows
-void drawWindowScale (juce::Graphics& g, juce::Rectangle<float> r, float lo, float hi, float target, float tol,
-                      float measured, bool measuredValid, float live, float result, bool big);
+void drawWindowBar (juce::Graphics& g, const Theme& t, juce::Rectangle<float> r, float lo, float hi, float target, float tol,
+                    float measured, bool measuredValid, float live, float result, bool big);
 
 class ChannelView;
 class SessionView;
@@ -90,12 +102,14 @@ public:
 
 private:
     void timerCallback() override;
-    prism::ui::PrismLook look;
+    void applyAppearance();
+    gainlock::ui::AppleLook look;
     juce::TooltipWindow tooltips { this, 500 };
-    juce::TextButton tabChannel { "CHANNEL" }, tabSession { "SESSION" }, tabTemplate { "TEMPLATE" };
+    gainlock::ui::Segmented tabs { { "Channel", "Session", "Template" } };
+    juce::TextButton appearanceButton;
     std::unique_ptr<gainlock::ui::ChannelView> channel;
     std::unique_ptr<gainlock::ui::SessionView> sessionView;
     std::unique_ptr<gainlock::ui::TemplateView> templateView;
-    juce::Image face;
     int tab = 0;
+    bool darkShown = false;
 };

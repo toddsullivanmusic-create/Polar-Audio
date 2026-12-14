@@ -3,351 +3,395 @@
 using namespace gainlock;
 using namespace gainlock::ui;
 static constexpr int kW = 1180, kH = 760;
-static const juce::Rectangle<int> kBody { 24, 100, 1132, 636 };
+static const juce::Rectangle<int> kBody { 24, 84, 1132, 652 };
+
+static float textWidth (const juce::Font& f, const juce::String& s) { return juce::GlyphArrangement::getStringWidth (f, s); }
+static void sectionHeader (juce::Graphics& g, const Theme& t, const juce::String& s, juce::Rectangle<int> r)
+{
+    g.setColour (t.label2); g.setFont (font (12.0f, Weight::Semibold));
+    g.drawText (s.toUpperCase(), r.withTrimmedLeft (16), juce::Justification::bottomLeft);
+}
+static void hairline (juce::Graphics& g, const Theme& t, float x0, float x1, float y) { g.setColour (t.separator); g.fillRect (x0, y, x1 - x0, 1.0f); }
 
 // ------------------------------------------------------------------------------------------------
-void gainlock::ui::drawWindowScale (juce::Graphics& g, juce::Rectangle<float> r, float lo, float hi, float target, float tol,
-                                   float measured, bool measuredValid, float live, float result, bool big)
+void gainlock::ui::drawWindowBar (juce::Graphics& g, const Theme& t, juce::Rectangle<float> r, float lo, float hi, float target, float tol,
+                                  float measured, bool measuredValid, float live, float result, bool big)
 {
     auto xOf = [&] (float v) { return r.getX() + r.getWidth() * juce::jlimit (0.0f, 1.0f, (v - lo) / (hi - lo)); };
-    g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 3.0f);
-    // tolerance window
+    const float rad = r.getHeight() * 0.5f;
+    g.setColour (t.fill); g.fillRoundedRectangle (r, rad);
+    if (live > lo) { g.setColour (t.blue.withAlpha (0.45f)); g.fillRoundedRectangle (r.withRight (juce::jmax (r.getX() + r.getHeight(), xOf (live))), rad); }
     const float wx0 = xOf (target - tol), wx1 = xOf (target + tol);
-    g.setColour (okGreen().withAlpha (0.28f)); g.fillRect (wx0, r.getY(), wx1 - wx0, r.getHeight());
-    g.setColour (okGreen()); g.fillRect (xOf (target) - 1.0f, r.getY() - (big ? 6.0f : 2.0f), 2.0f, r.getHeight() + (big ? 12.0f : 4.0f));
-    // ticks
+    g.setColour (t.green.withAlpha (t.dark ? 0.35f : 0.28f)); g.fillRoundedRectangle (juce::Rectangle<float> (wx0, r.getY(), wx1 - wx0, r.getHeight()), juce::jmin (rad, (wx1 - wx0) * 0.5f));
+    g.setColour (t.green); g.fillRoundedRectangle (xOf (target) - 1.0f, r.getY() - (big ? 5.0f : 2.0f), 2.0f, r.getHeight() + (big ? 10.0f : 4.0f), 1.0f);
     if (big)
     {
-        g.setFont (fonts::mono (10.0f));
-        for (float v = std::ceil (lo / 6.0f) * 6.0f; v <= hi; v += 6.0f)
+        g.setFont (font (11.0f));
+        for (float v = std::ceil (lo / 6.0f) * 6.0f; v <= hi + 0.01f; v += 6.0f)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.25f)); g.fillRect (xOf (v), r.getBottom() + 4, 1.0f, 6.0f);
-            g.setColour (juce::Colours::white.withAlpha (0.45f));
-            g.drawText (juce::String ((int) v), juce::Rectangle<float> (40, 14).withCentre ({ xOf (v), r.getBottom() + 19 }), juce::Justification::centred);
+            g.setColour (t.label3);
+            g.drawText (juce::String ((int) v), juce::Rectangle<float> (40, 14).withCentre ({ xOf (v), r.getBottom() + 16 }), juce::Justification::centred);
         }
     }
-    // live level bar
-    if (live > lo)
-    {
-        g.setColour (star().withAlpha (0.55f));
-        g.fillRoundedRectangle (r.withRight (xOf (live)).reduced (0, r.getHeight() * 0.3f), 2.0f);
-    }
-    // measured (raw) marker and result marker
     if (measuredValid)
     {
-        const float mx = xOf (measured), rx = xOf (result);
-        if (std::abs (mx - rx) > 2.0f)
+        const float d = big ? 16.0f : 10.0f;
+        auto dot = [&] (float x, juce::Colour fillC, juce::Colour ring)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.35f));
-            g.drawArrow ({ mx, r.getCentreY(), rx, r.getCentreY() }, 1.5f, big ? 9.0f : 5.0f, big ? 9.0f : 5.0f);
-        }
-        juce::Path tri; const float s = big ? 8.0f : 4.5f;
-        tri.addTriangle (mx - s, r.getY() - s * 1.4f, mx + s, r.getY() - s * 1.4f, mx, r.getY());
-        g.setColour (amber()); g.fillPath (tri);
-        g.setColour (juce::Colours::white); g.fillRoundedRectangle (rx - 2.0f, r.getY() - 1, 4.0f, r.getHeight() + 2, 2.0f);
+            juce::Path p; p.addEllipse (x - d * 0.5f, r.getCentreY() - d * 0.5f, d, d);
+            juce::DropShadow (juce::Colours::black.withAlpha (0.25f), 3, { 0, 1 }).drawForPath (g, p);
+            g.setColour (ring); g.fillPath (p);
+            g.setColour (fillC); g.fillEllipse (x - d * 0.5f + 2.5f, r.getCentreY() - d * 0.5f + 2.5f, d - 5.0f, d - 5.0f);
+        };
+        dot (xOf (measured), t.orange, juce::Colours::white);
+        if (std::abs (xOf (result) - xOf (measured)) > 1.0f) dot (xOf (result), t.label, juce::Colours::white);
     }
 }
 
 namespace gainlock::ui
 {
 // ================================================================================================
-// CHANNEL: this input
+// CHANNEL
 // ================================================================================================
 class ChannelView : public juce::Component
 {
 public:
-    explicit ChannelView (GainLockProcessor& p) : proc (p), trim (p.apvts, PLID::trim, "Manual Trim", star(), ConsoleKnob::Size::Large, true)
+    explicit ChannelView (GainLockProcessor& p) : proc (p)
     {
         nameLabel.setEditable (false, true, false);
-        nameLabel.setFont (fonts::display (15.0f));
-        nameLabel.setColour (juce::Label::textColourId, juce::Colour (0xffe8f0ff));
-        nameLabel.setColour (juce::Label::backgroundWhenEditingColourId, juce::Colours::white);
-        nameLabel.setColour (juce::Label::textWhenEditingColourId, Palette::ink());
+        nameLabel.setJustificationType (juce::Justification::centredRight);
+        nameLabel.setFont (font (14.0f, Weight::Medium));
         nameLabel.setTooltip ("Taken from the Logic track name. Double-click to rename.");
         nameLabel.onTextChange = [this] { proc.setNameOverride (nameLabel.getText() == proc.hostTrackName() ? juce::String() : nameLabel.getText()); };
         addAndMakeVisible (nameLabel);
 
-        // role picker, grouped by block
-        int lastGroupStart = -1; juce::String lastGroup;
+        juce::String lastGroup;
         for (int i = 0; i < numRoles(); ++i)
         {
             const juce::String grp = roles()[(size_t) i].group;
-            if (grp != lastGroup && grp.isNotEmpty()) { roleBox.addSectionHeading (grp); lastGroup = grp; lastGroupStart = i; }
+            if (grp != lastGroup && grp.isNotEmpty()) { roleBox.addSectionHeading (grp); lastGroup = grp; }
             roleBox.addItem (roles()[(size_t) i].name, i + 1);
         }
-        juce::ignoreUnused (lastGroupStart);
         roleAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, PLID::role, roleBox);
         addAndMakeVisible (roleBox);
 
-        const char* modes[3] = { "LEARN & HOLD", "AUTO RIDE", "MANUAL" };
-        for (int i = 0; i < 3; ++i)
-        {
-            auto* b = modeKeys.add (new juce::TextButton (modes[i]));
-            b->setColour (juce::TextButton::buttonOnColourId, star());
-            b->onClick = [this, i] { if (auto* prm = proc.apvts.getParameter (PLID::mode)) { prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) i)); prm->endChangeGesture(); } };
-            addAndMakeVisible (b);
-        }
-        modeKeys[0]->setTooltip ("Listen once (soundcheck / first song), then hold that gain all service");
-        modeKeys[1]->setTooltip ("Keep listening and slowly re-trim if the input drifts outside the window");
-        modeKeys[2]->setTooltip ("No automatic correction - measure only, apply Manual Trim");
+        mode.onChange = [this] (int i) { if (auto* prm = proc.apvts.getParameter (PLID::mode)) { prm->beginChangeGesture(); prm->setValueNotifyingHost (prm->convertTo0to1 ((float) i)); prm->endChangeGesture(); } };
+        addAndMakeVisible (mode);
 
-        learnKey.setColour (juce::TextButton::buttonOnColourId, star());
+        learnKey.getProperties().set ("style", "primary"); learnKey.getProperties().set ("capsule", true); learnKey.getProperties().set ("large", true);
         learnKey.onClick = [this] { proc.learn(); };
         learnKey.setTooltip ("Listen to this input now and set its gain to the template");
-        resetKey.setColour (juce::TextButton::buttonOnColourId, alarm());
+        resetKey.getProperties().set ("style", "destructive"); resetKey.getProperties().set ("capsule", true); resetKey.getProperties().set ("large", true);
         resetKey.onClick = [this] { proc.resetLearning(); };
         addAndMakeVisible (learnKey); addAndMakeVisible (resetKey);
+
+        trim.setSliderStyle (juce::Slider::LinearHorizontal);
+        trim.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        trim.setDoubleClickReturnValue (true, 0.0);
+        trimAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, PLID::trim, trim);
         addAndMakeVisible (trim);
     }
 
     void refresh()
     {
         if (! nameLabel.isBeingEdited()) nameLabel.setText (proc.displayName(), juce::dontSendNotification);
-        const int mode = (int) proc.apvts.getRawParameterValue (PLID::mode)->load();
-        for (int i = 0; i < modeKeys.size(); ++i) modeKeys[i]->setToggleState (i == mode, juce::dontSendNotification);
-        learnKey.setToggleState ((Status) proc.link.status.load() == Status::Learning, juce::dontSendNotification);
+        nameLabel.setColour (juce::Label::textColourId, theme (*this).label);
+        mode.setSelected ((int) proc.apvts.getRawParameterValue (PLID::mode)->load());
+        const bool learning = (Status) proc.link.status.load() == Status::Learning;
+        learnKey.setButtonText (learning ? "Listening..." : "Learn");
+        const float i = proc.inPeak.exchange (0.0f), o = proc.outPeak.exchange (0.0f);
+        inLv = i > inLv ? i : inLv * 0.85f; outLv = o > outLv ? o : outLv * 0.85f;
         repaint();
     }
 
     void resized() override
     {
-        auto left = juce::Rectangle<int> (0, 0, 360, getHeight());
-        nameLabel.setBounds (left.getX() + 16, 40, left.getWidth() - 32, 36);
-        roleBox.setBounds (left.getX() + 16, 112, left.getWidth() - 32, 34);
-        auto mk = juce::Rectangle<int> (left.getX() + 16, 194, left.getWidth() - 32, 34);
-        const int w = (mk.getWidth() - 12) / 3;
-        for (int i = 0; i < 3; ++i) modeKeys[i]->setBounds (mk.getX() + i * (w + 6), mk.getY(), w, 34);
-        learnKey.setBounds (left.getX() + 16, 248, 210, 46);
-        resetKey.setBounds (left.getX() + 236, 248, left.getWidth() - 252, 46);
-        trim.setBounds (left.getX() + 110, 330, 140, 150);
-        display = juce::Rectangle<int> (380, 0, getWidth() - 380, 470);
-        meters = juce::Rectangle<int> (380, 486, getWidth() - 380, getHeight() - 486);
+        nameLabel.setBounds (120, 22, 204, 48);
+        roleBox.setBounds (120, 79, 204, 30);
+        mode.setBounds (12, 188, 316, 32);
+        learnKey.setBounds (0, 304, 214, 44);
+        resetKey.setBounds (224, 304, 116, 44);
+        trim.setBounds (12, 398, 226, 40);
     }
 
     void paint (juce::Graphics& g) override
     {
-        // labels on the panel
-        mat::engraved (g, "INPUT", { 16, 18, 200, 16 }, fonts::display (9.5f), Palette::ink(), juce::Justification::centredLeft);
-        mat::glassBackground (g, nameLabel.getBounds().toFloat(), 8.0f, star());
-        mat::engraved (g, "ROLE", { 16, 90, 200, 16 }, fonts::display (9.5f), Palette::ink(), juce::Justification::centredLeft);
-        const int role = proc.link.role.load(), resolved = proc.link.resolvedRole.load();
-        g.setFont (fonts::label (13.0f)); g.setColour (Palette::ink2());
-        juce::String detected = role == 0 ? juce::String::fromUTF8 ("Detected \xe2\x86\x92 ") + roles()[(size_t) juce::jlimit (0, numRoles() - 1, resolved)].name
-                                          : juce::String ("Set manually");
-        g.drawText (detected, 16, 150, 330, 18, juce::Justification::centredLeft);
-        mat::engraved (g, "MODE", { 16, 172, 200, 16 }, fonts::display (9.5f), Palette::ink(), juce::Justification::centredLeft);
-
-        drawDisplay (g);
-        drawMeters (g);
-    }
-
-private:
-    void drawDisplay (juce::Graphics& g)
-    {
-        auto b = display.toFloat();
-        mat::glassBackground (g, b, 14.0f, star());
+        const auto& t = theme (*this);
         const auto& l = proc.link;
+        // --- left column ---
+        sectionHeader (g, t, "Input", { 0, 0, 340, 18 });
+        card (g, t, { 0, 22, 340, 96 });
+        g.setColour (t.label); g.setFont (font (14.0f));
+        g.drawText ("Name", 16, 22, 100, 48, juce::Justification::centredLeft);
+        g.drawText ("Role", 16, 70, 100, 48, juce::Justification::centredLeft);
+        hairline (g, t, 16, 340, 70);
+        const int role = l.role.load(), resolved = juce::jlimit (0, numRoles() - 1, l.resolvedRole.load());
+        g.setColour (t.label2); g.setFont (font (12.0f));
+        g.drawText (role == 0 ? juce::String::fromUTF8 ("Detected from the track name \xe2\x86\x92 ") + roles()[(size_t) resolved].name : juce::String ("Set manually for this input"),
+                    16, 122, 324, 18, juce::Justification::centredLeft);
+
+        sectionHeader (g, t, "Mode", { 0, 150, 340, 18 });
+        card (g, t, { 0, 172, 340, 116 });
+        static const juce::String desc[3] = { juce::CharPointer_UTF8 ("Listens once \xe2\x80\x94 at soundcheck or the first song \xe2\x80\x94 then holds that gain for the whole service."),
+                                       "Keeps listening and gently re-trims only when the input leaves its window. Holds still in silence.",
+                                       "Measures only. Applies just your Manual Trim." };
+        g.setColour (t.label2); g.setFont (font (13.0f));
+        g.drawFittedText (desc[juce::jlimit (0, 2, mode.getSelected())], 16, 226, 310, 54, juce::Justification::centredLeft, 3, 1.0f);
+
+        sectionHeader (g, t, "Manual Trim", { 0, 360, 340, 18 });
+        card (g, t, { 0, 382, 340, 72 });
+        g.setColour (t.label); g.setFont (font (17.0f, Weight::Medium));
+        g.drawText (signedDb ((float) trim.getValue()) + " dB", 244, 382, 84, 72, juce::Justification::centredRight);
+
+        sectionHeader (g, t, "Levels", { 0, 474, 340, 18 });
+        card (g, t, { 0, 496, 340, 156 });
+        meter (g, t, { 16, 512, 308, 56 }, "Input", inLv);
+        hairline (g, t, 16, 340, 574);
+        meter (g, t, { 16, 584, 308, 56 }, "Output", outLv);
+
+        // --- right column: the window ---
+        auto rc = juce::Rectangle<float> (364, 0, 768, 652);
+        card (g, t, rc, 14.0f);
         const int metric = l.metric.load();
         const float target = l.target.load(), tol = l.tolerance.load(), meas = l.measured.load(), applied = l.applied.load(), live = l.live.load();
-        const bool valid = l.measuredValid.load() || (Status) l.status.load() == Status::Learning;
         const auto st = (Status) l.status.load();
+        const bool valid = l.measuredValid.load() || st == Status::Learning;
         const float lo = metric == 0 ? -48.0f : -36.0f, hi = metric == 0 ? -6.0f : 0.0f;
+        auto in = rc.reduced (28, 24);
 
-        auto inner = b.reduced (26, 20);
-        g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.55f)); g.setFont (fonts::mono (10.5f));
-        g.drawText ("TARGET WINDOW  (" + unitFor (metric) + (metric == 0 ? ", gated average" : ", typical hit") + ")", inner.removeFromTop (16), juce::Justification::centredLeft);
-        inner.removeFromTop (22);
-        auto scale = inner.removeFromTop (26);
-        drawWindowScale (g, scale, lo, hi, target, tol, meas, valid, live, meas + l.autoTrim.load(), true);
-        inner.removeFromTop (40);
+        auto head = in.removeFromTop (52);
+        g.setColour (t.label); g.setFont (font (22.0f, Weight::Bold));
+        g.drawText ("Target Window", head.removeFromTop (28), juce::Justification::centredLeft);
+        g.setColour (t.label2); g.setFont (font (13.5f));
+        g.drawText (metric == 0 ? juce::String::fromUTF8 ("Gated average loudness \xc2\xb7 LUFS") : juce::String::fromUTF8 ("Typical hit peak \xc2\xb7 dBFS"), head, juce::Justification::centredLeft);
+        pill (g, juce::Rectangle<float> (in.getRight() - 120, rc.getY() + 30, 120, 26), statusColour (t, st), statusTitle (st), t.dark);
 
-        // readouts
-        auto cells = inner.removeFromTop (78);
-        const int cw = (int) cells.getWidth() / 4;
-        auto cell = [&] (const juce::String& label, const juce::String& value, juce::Colour c)
+        in.removeFromTop (16);
+        auto stats = in.removeFromTop (84);
+        const float sw = stats.getWidth() / 3.0f;
+        auto stat = [&] (const juce::String& label, const juce::String& value, const juce::String& unit, juce::Colour c)
         {
-            auto r = cells.removeFromLeft ((float) cw);
-            g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.5f)); g.setFont (fonts::mono (10.0f));
-            g.drawText (label, r.removeFromTop (16), juce::Justification::centredLeft);
-            g.setColour (c); g.setFont (fonts::mono (26.0f));
-            g.drawText (value, r.removeFromTop (36), juce::Justification::centredLeft);
+            auto r = stats.removeFromLeft (sw);
+            g.setColour (t.label2); g.setFont (font (13.0f, Weight::Medium));
+            g.drawText (label, r.removeFromTop (20), juce::Justification::centredLeft);
+            const auto vf = font (40.0f, Weight::Regular);
+            g.setColour (c); g.setFont (vf);
+            g.drawText (value, r.removeFromTop (52), juce::Justification::centredLeft);
+            g.setColour (t.label2); g.setFont (font (16.0f, Weight::Medium));
+            g.drawText (unit, juce::Rectangle<float> (r.getX() + textWidth (vf, value) + 6.0f, r.getY() - 40.0f, 80, 30), juce::Justification::centredLeft);
         };
-        cell ("MEASURED (RAW)", valid ? juce::String (meas, 1) : juce::String ("--.-"), amber());
-        cell ("TARGET", juce::String (target, 1) + juce::String::fromUTF8 (" \xc2\xb1") + juce::String (tol, 1), okGreen());
-        cell ("APPLIED", signedDb (applied) + " dB", juce::Colour (0xffe8f0ff));
-        cell ("STATUS", statusText (st), statusColour (st));
+        stat ("Measured", valid ? juce::String (meas, 1) : juce::String::fromUTF8 ("\xe2\x80\x94"), valid ? unitFor (metric) : juce::String(), t.orange);
+        stat ("Target", juce::String (target, 1), juce::String::fromUTF8 ("\xc2\xb1") + juce::String (tol, 1), t.green);
+        stat ("Applied", signedDb (applied), "dB", t.label);
 
-        // board advice
+        in.removeFromTop (22);
+        drawWindowBar (g, t, in.removeFromTop (12), lo, hi, target, tol, meas, valid, live, meas + l.autoTrim.load(), true);
+        in.removeFromTop (40);
+
+        // advice
+        auto adv = in.removeFromTop (28);
+        auto icon = adv.removeFromLeft (22).withSizeKeepingCentre (20, 20);
         juce::String advice;
-        if (st == Status::Learning) advice = "Listening... " + juce::String (juce::roundToInt (l.progress.load() * 100.0f)) + " %";
-        else if (! l.measuredValid.load()) advice = st == Status::NotEnough ? "Not enough signal to measure. Play the source and press LEARN again." : "Press LEARN while this source is playing.";
+        if (st == Status::Learning)
+        {
+            symbolInfo (g, icon, t.blue);
+            advice = "Listening to this input... " + juce::String (juce::roundToInt (l.progress.load() * 100.0f)) + "%";
+        }
+        else if (! l.measuredValid.load())
+        {
+            if (st == Status::NotEnough) { symbolWarning (g, icon, t.red); advice = "Not enough signal to measure. Play the source and press Learn again."; }
+            else { symbolInfo (g, icon, t.blue); advice = "Press Learn while this source is playing."; }
+        }
         else
         {
             const float err = target - meas;
-            advice = std::abs (err) <= tol ? juce::String ("Board gain is inside the window. No correction needed.")
-                   : "Board: " + juce::String (err > 0 ? "raise" : "lower") + " this preamp about " + juce::String (std::abs (err), 1) + " dB" +
-                     (st == Status::OutOfRange ? "  (beyond GAINLOCK's range - fix at the board)" : "  - GAINLOCK is compensating meanwhile.");
+            if (std::abs (err) <= tol) { symbolCheck (g, icon, t.green); advice = "The board gain is inside the window. No correction needed."; }
+            else
+            {
+                symbolWarning (g, icon, st == Status::OutOfRange ? t.red : t.orange);
+                advice = (err > 0 ? "Raise" : "Lower") + juce::String (" this preamp about ") + juce::String (std::abs (err), 1) + " dB" +
+                         (st == Status::OutOfRange ? juce::String::fromUTF8 (" \xe2\x80\x94 beyond GainLock's range, fix it at the board.") : juce::String::fromUTF8 (" \xe2\x80\x94 GainLock is compensating for now."));
+            }
         }
-        g.setColour (juce::Colour (0xffe8f0ff)); g.setFont (fonts::label (16.0f));
-        g.drawText (advice, inner.removeFromTop (26), juce::Justification::centredLeft);
+        g.setColour (t.label); g.setFont (font (15.0f));
+        g.drawText (advice, adv.withTrimmedLeft (10), juce::Justification::centredLeft);
         if (st == Status::Learning)
         {
-            auto bar = inner.removeFromTop (6);
-            g.setColour (juce::Colours::white.withAlpha (0.1f)); g.fillRoundedRectangle (bar, 3);
-            g.setColour (star()); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * l.progress.load()), 3);
+            auto bar = in.removeFromTop (14).withTrimmedTop (8).withTrimmedLeft (32);
+            g.setColour (t.fill); g.fillRoundedRectangle (bar, 3);
+            g.setColour (t.blue); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * l.progress.load()), 3);
         }
-        inner.removeFromTop (14);
+        else in.removeFromTop (14);
 
-        // 60 s history: raw (blue) vs result (white), target band
-        auto hist = inner;
-        g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (hist, 6);
-        auto yOf = [&] (float v) { return hist.getBottom() - hist.getHeight() * juce::jlimit (0.0f, 1.0f, (v - lo) / (hi - lo)); };
-        g.setColour (okGreen().withAlpha (0.14f)); g.fillRect (hist.getX(), yOf (target + tol), hist.getWidth(), yOf (target - tol) - yOf (target + tol));
-        auto line = [&] (const std::array<float, GainLockProcessor::kHistory>& h, juce::Colour c, float w)
+        in.removeFromTop (14);
+        hairline (g, t, in.getX(), in.getRight(), in.getY());
+        in.removeFromTop (18);
+
+        // chart
+        auto ch = in.removeFromTop (24);
+        g.setColour (t.label); g.setFont (font (15.0f, Weight::Semibold));
+        g.drawText ("Last 60 Seconds", ch, juce::Justification::centredLeft);
+        auto legend = [&] (float x, juce::Colour c, const juce::String& s)
         {
-            juce::Path p; bool started = false;
+            g.setColour (c); g.fillEllipse (x, ch.getCentreY() - 4, 8, 8);
+            g.setColour (t.label2); g.setFont (font (12.5f)); g.drawText (s, juce::Rectangle<float> (x + 13, ch.getY(), 160, ch.getHeight()), juce::Justification::centredLeft);
+        };
+        legend (ch.getRight() - 290, t.blue, "Input (as gained)");
+        legend (ch.getRight() - 140, t.label, "After GainLock");
+        in.removeFromTop (10);
+        auto chart = in.withTrimmedRight (34);
+        auto yOf = [&] (float v) { return chart.getBottom() - chart.getHeight() * juce::jlimit (0.0f, 1.0f, (v - lo) / (hi - lo)); };
+        g.setFont (font (11.0f));
+        for (float v = std::ceil (lo / 6.0f) * 6.0f; v <= hi + 0.01f; v += 6.0f)
+        {
+            g.setColour (t.separator.withMultipliedAlpha (0.7f)); g.fillRect (chart.getX(), yOf (v), chart.getWidth(), 1.0f);
+            g.setColour (t.label3); g.drawText (juce::String ((int) v), juce::Rectangle<float> (chart.getRight() + 4, yOf (v) - 7, 30, 14), juce::Justification::centredLeft);
+        }
+        g.setColour (t.green.withAlpha (t.dark ? 0.14f : 0.10f));
+        g.fillRect (chart.getX(), yOf (target + tol), chart.getWidth(), yOf (target - tol) - yOf (target + tol));
+        auto series = [&] (const std::array<float, GainLockProcessor::kHistory>& h, bool fillUnder, juce::Colour c, float w)
+        {
+            juce::Path line, area; bool started = false; float lastX = chart.getX();
             const int n = GainLockProcessor::kHistory, start = proc.histWrite.load();
             for (int i = 0; i < n; ++i)
             {
                 const float v = h[(size_t) ((start + i) % n)];
-                if (v <= lo) { started = false; continue; }
-                const juce::Point<float> pt (hist.getX() + hist.getWidth() * (float) i / (float) (n - 1), yOf (v));
-                if (! started) { p.startNewSubPath (pt); started = true; } else p.lineTo (pt);
+                const float x = chart.getX() + chart.getWidth() * (float) i / (float) (n - 1);
+                if (v <= lo)
+                {
+                    if (started && fillUnder) { area.lineTo (lastX, chart.getBottom()); area.closeSubPath(); }
+                    started = false; continue;
+                }
+                const juce::Point<float> pt (x, yOf (v));
+                if (! started) { line.startNewSubPath (pt); if (fillUnder) { area.startNewSubPath (x, chart.getBottom()); area.lineTo (pt); } started = true; }
+                else { line.lineTo (pt); if (fillUnder) area.lineTo (pt); }
+                lastX = x;
             }
-            g.setColour (c); g.strokePath (p, juce::PathStrokeType (w));
+            if (started && fillUnder) { area.lineTo (lastX, chart.getBottom()); area.closeSubPath(); }
+            if (fillUnder)
+            {
+                g.setGradientFill (juce::ColourGradient (c.withAlpha (0.28f), 0, chart.getY(), c.withAlpha (0.0f), 0, chart.getBottom(), false));
+                g.fillPath (area);
+            }
+            g.setColour (c); g.strokePath (line, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         };
-        line (proc.histRaw, star().withAlpha (0.8f), 1.4f);
-        line (proc.histOut, juce::Colours::white.withAlpha (0.9f), 1.6f);
-        g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.45f)); g.setFont (fonts::mono (9.5f));
-        g.drawText ("LAST 60 s   blue = input as gained on the board   white = after GAINLOCK", hist.reduced (8, 4), juce::Justification::topLeft);
-        mat::glassOverlay (g, b, 14.0f);
-    }
-
-    void drawMeters (juce::Graphics& g)
-    {
-        auto b = meters.toFloat();
-        mat::glassBackground (g, b, 12.0f, star());
-        auto r = b.reduced (22, 18);
-        auto bar = [&] (const juce::String& label, float lin)
-        {
-            auto row = r.removeFromTop (34);
-            g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.6f)); g.setFont (fonts::mono (10.5f));
-            g.drawText (label, row.removeFromLeft (60), juce::Justification::centredLeft);
-            const float db = juce::Decibels::gainToDecibels (lin, -60.0f);
-            auto track = row.reduced (0, 9);
-            g.setColour (juce::Colours::white.withAlpha (0.07f)); g.fillRoundedRectangle (track, 3);
-            const float f = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
-            juce::ColourGradient cg (okGreen(), track.getX(), 0, alarm(), track.getRight(), 0, false); cg.addColour (0.8, amber());
-            g.setGradientFill (cg); g.fillRoundedRectangle (track.withWidth (track.getWidth() * f), 3);
-            g.setColour (juce::Colour (0xffe8f0ff)); g.setFont (fonts::mono (11.0f));
-            g.drawText (juce::String (db, 1) + " dBFS", row.withX (row.getRight() - 90).withWidth (90).toNearestInt(), juce::Justification::centredRight);
-        };
-        bar ("IN", inLv); r.removeFromTop (6); bar ("OUT", outLv);
-        mat::glassOverlay (g, b, 12.0f);
-    }
-
-public:
-    void tickMeters()
-    {
-        const float i = proc.inPeak.exchange (0.0f), o = proc.outPeak.exchange (0.0f);
-        inLv = i > inLv ? i : inLv * 0.85f; outLv = o > outLv ? o : outLv * 0.85f;
+        series (proc.histRaw, true, t.blue, 2.0f);
+        series (proc.histOut, false, t.label.withAlpha (0.85f), 1.6f);
     }
 
 private:
+    static void meter (juce::Graphics& g, const Theme& t, juce::Rectangle<float> r, const juce::String& label, float lin)
+    {
+        const float db = juce::Decibels::gainToDecibels (lin, -60.0f);
+        g.setColour (t.label); g.setFont (font (14.0f));
+        g.drawText (label, r.removeFromTop (24), juce::Justification::centredLeft);
+        g.setColour (t.label2); g.setFont (font (13.0f, Weight::Medium));
+        g.drawText (db <= -59.9f ? juce::String::fromUTF8 ("\xe2\x88\x92\xe2\x88\x9e dBFS") : signedDb (db) + " dBFS", r.translated (0, -24).withHeight (24), juce::Justification::centredRight);
+        auto track = r.withHeight (8.0f).translated (0, 6);
+        g.setColour (t.fill); g.fillRoundedRectangle (track, 4);
+        const float f = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        const juce::Colour c = db > -1.0f ? t.red : (db > -9.0f ? t.orange : t.green);
+        g.setColour (c); g.fillRoundedRectangle (track.withWidth (juce::jmax (8.0f, track.getWidth() * f)), 4);
+    }
+
     GainLockProcessor& proc;
     juce::Label nameLabel;
     juce::ComboBox roleBox; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> roleAttach;
-    juce::OwnedArray<juce::TextButton> modeKeys;
-    juce::TextButton learnKey { "LEARN" }, resetKey { "RESET" };
-    ConsoleKnob trim;
-    juce::Rectangle<int> display, meters;
+    Segmented mode { { "Learn & Hold", "Auto Ride", "Manual" } };
+    juce::TextButton learnKey { "Learn" }, resetKey { "Reset" };
+    juce::Slider trim; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> trimAttach;
     float inLv = 0, outLv = 0;
 };
 
 // ================================================================================================
-// SESSION: every GAINLOCK instance in the project
+// SESSION
 // ================================================================================================
+static const int kCol[] = { 20, 270, 360, 460, 560, 660, 750, 890 };
+
 class SessionTable : public juce::Component
 {
 public:
     explicit SessionTable (Session& s) : session (s) {}
-    static constexpr int kRow = 34;
+    static constexpr int kRow = 54;
 
     void update()
     {
         rows = session.snapshot();
         std::sort (rows.begin(), rows.end(), [] (ChannelLink* a, ChannelLink* b) { return a->uid < b->uid; });
-        setSize (getWidth(), juce::jmax (kRow * (int) rows.size() + 4, getParentHeight()));
+        setSize (getWidth(), juce::jmax (kRow * (int) rows.size(), getParentHeight()));
         repaint();
     }
 
     void paint (juce::Graphics& g) override
     {
-        const int x[] = { 10, 44, 240, 420, 520, 620, 720, 820, 900, 1010 };
-        g.setFont (fonts::mono (12.0f));
+        const auto& t = theme (*this);
         for (int i = 0; i < (int) rows.size(); ++i)
         {
             auto* l = rows[(size_t) i];
-            auto r = juce::Rectangle<int> (0, i * kRow, getWidth(), kRow);
-            if (i % 2) { g.setColour (juce::Colours::white.withAlpha (0.03f)); g.fillRect (r); }
-            if (i == hover) { g.setColour (star().withAlpha (0.12f)); g.fillRect (r); }
+            const float y = (float) (i * kRow);
+            if (i == hover) { g.setColour (t.fill2); g.fillRect (0.0f, y, (float) getWidth(), (float) kRow); }
+            if (i > 0) hairline (g, t, 20.0f, (float) getWidth(), y);
             const auto st = (Status) l->status.load();
             const int metric = l->metric.load();
             const bool valid = l->measuredValid.load();
             const float meas = l->measured.load(), tgt = l->target.load(), tol = l->tolerance.load();
             const int rr = juce::jlimit (0, numRoles() - 1, l->resolvedRole.load());
-            auto txt = [&] (int col, int w, const juce::String& s, juce::Colour c, juce::Justification j = juce::Justification::centredLeft)
-            { g.setColour (c); g.drawText (s, x[col], r.getY(), w, kRow, j); };
-            const auto fg = juce::Colour (0xffe8f0ff);
-            txt (0, 30, juce::String (i + 1).paddedLeft ('0', 2), fg.withAlpha (0.4f));
-            txt (1, 190, l->getName(), fg);
-            txt (2, 175, juce::String (roles()[(size_t) rr].name) + (l->role.load() == 0 ? " *" : "") + juce::String::fromUTF8 (" \xe2\x96\xbe"), star().brighter (0.4f));
-            const char* modes[3] = { "HOLD", "RIDE", "MANUAL" };
-            txt (3, 90, modes[juce::jlimit (0, 2, l->mode.load())], fg.withAlpha (0.7f));
-            txt (4, 95, valid ? juce::String (meas, 1) : juce::String ("--"), amber());
-            txt (5, 95, juce::String (tgt, 1) + (metric == 0 ? " L" : " pk"), okGreen());
+
+            g.setColour (t.label); g.setFont (font (14.5f, Weight::Semibold));
+            g.drawText (l->getName(), kCol[0], (int) y + 9, 240, 20, juce::Justification::centredLeft);
+            g.setColour (t.blue); g.setFont (font (12.5f));
+            g.drawText (juce::String (roles()[(size_t) rr].name) + (l->role.load() == 0 ? "  (auto)" : "") + juce::String::fromUTF8 ("  \xe2\x8c\x84"),
+                        kCol[0], (int) y + 28, 240, 18, juce::Justification::centredLeft);
+
+            auto cell = [&] (int col, const juce::String& s, juce::Colour c, Weight w = Weight::Regular)
+            { g.setColour (c); g.setFont (font (14.0f, w)); g.drawText (s, kCol[col], (int) y, 96, kRow, juce::Justification::centredLeft); };
+            static const char* modes[3] = { "Hold", "Ride", "Manual" };
+            cell (1, modes[juce::jlimit (0, 2, l->mode.load())], t.label2);
+            cell (2, valid ? juce::String (meas, 1) + " " + unitFor (metric) : juce::String::fromUTF8 ("\xe2\x80\x94"), valid ? t.label : t.label3);
+            cell (3, juce::String (tgt, 1) + " " + unitFor (metric), t.label2);
             const float err = tgt - meas;
-            txt (6, 95, ! valid ? juce::String ("--") : (std::abs (err) <= tol ? juce::String ("OK") : signedDb (err)), ! valid ? fg.withAlpha (0.4f) : (std::abs (err) <= tol ? okGreen() : amber()));
-            txt (7, 75, signedDb (l->applied.load()), fg);
-            txt (8, 105, statusText (st), statusColour (st));
+            cell (4, ! valid ? juce::String::fromUTF8 ("\xe2\x80\x94") : (std::abs (err) <= tol ? juce::String ("OK") : signedDb (err) + " dB"),
+                  ! valid ? t.label3 : (std::abs (err) <= tol ? t.green : t.orange), Weight::Medium);
+            cell (5, signedDb (l->applied.load()) + " dB", t.label);
+            pill (g, juce::Rectangle<float> ((float) kCol[6], y + 15.0f, 112.0f, 24.0f), statusColour (t, st), statusTitle (st), t.dark);
             const float lo = metric == 0 ? -48.0f : -36.0f, hi = metric == 0 ? -6.0f : 0.0f;
-            drawWindowScale (g, juce::Rectangle<float> ((float) x[9], (float) r.getY() + 12.0f, (float) (getWidth() - x[9] - 14), 10.0f),
-                             lo, hi, tgt, tol, meas, valid, l->live.load(), meas + l->autoTrim.load(), false);
+            drawWindowBar (g, t, juce::Rectangle<float> ((float) kCol[7], y + 23.0f, (float) (getWidth() - kCol[7] - 24), 8.0f),
+                           lo, hi, tgt, tol, meas, valid, l->live.load(), meas + l->autoTrim.load(), false);
         }
         if (rows.empty())
         {
-            g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.5f)); g.setFont (fonts::label (16.0f));
-            g.drawText ("No GAINLOCK instances found. Insert GAINLOCK as the first plugin on each input.", getLocalBounds().withHeight (80), juce::Justification::centred);
+            g.setColour (t.label2); g.setFont (font (15.0f));
+            g.drawText ("No GainLock instances yet. Insert GainLock as the first plugin on each input.", getLocalBounds().withHeight (120), juce::Justification::centred);
         }
     }
 
-    void mouseMove (const juce::MouseEvent& e) override { hover = e.y / kRow; repaint(); }
+    void mouseMove (const juce::MouseEvent& e) override { const int h = e.y / kRow; if (h != hover) { hover = h; repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
     void mouseUp (const juce::MouseEvent& e) override
     {
         const int i = e.y / kRow;
         if (i < 0 || i >= (int) rows.size()) return;
         auto* l = rows[(size_t) i];
-        juce::PopupMenu m;
-        juce::PopupMenu roleMenu; juce::String grp;
+        juce::PopupMenu m, roleMenu, modeMenu; juce::String grp;
         for (int k = 0; k < numRoles(); ++k)
         {
-            if (juce::String (roles()[(size_t) k].group) != grp && juce::String (roles()[(size_t) k].group).isNotEmpty()) { grp = roles()[(size_t) k].group; roleMenu.addSectionHeader (grp); }
+            const juce::String rg = roles()[(size_t) k].group;
+            if (rg != grp && rg.isNotEmpty()) { grp = rg; roleMenu.addSectionHeader (grp); }
             roleMenu.addItem (100 + k, roles()[(size_t) k].name, true, l->role.load() == k);
         }
         m.addSectionHeader (l->getName());
-        m.addItem (1, "Learn this input");
+        m.addItem (1, "Learn This Input");
         m.addItem (2, "Reset");
+        m.addSeparator();
         m.addSubMenu ("Role", roleMenu);
-        juce::PopupMenu modeMenu;
         modeMenu.addItem (10, "Learn & Hold", true, l->mode.load() == 0);
         modeMenu.addItem (11, "Auto Ride", true, l->mode.load() == 1);
         modeMenu.addItem (12, "Manual", true, l->mode.load() == 2);
         m.addSubMenu ("Mode", modeMenu);
         const int uid = l->uid;
-        m.showMenuAsync (juce::PopupMenu::Options(), [this, uid] (int res)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, uid] (int res)
         {
-            for (auto* link : session.snapshot())   // re-resolve: the instance may have gone away
+            for (auto* link : session.snapshot())
                 if (link->uid == uid)
                 {
                     if (res == 1) link->learnRequest.store (true);
@@ -369,11 +413,12 @@ class SessionView : public juce::Component
 public:
     explicit SessionView (GainLockProcessor& p) : proc (p), table (*p.session)
     {
-        const char* labels[] = { "LEARN ALL", "ALL HOLD", "ALL RIDE", "ALL MANUAL", "RESET ALL", "EXPORT GAIN SHEET" };
+        const char* labels[] = { "Learn All", "Hold All", "Ride All", "Manual All", "Reset All", "Export Gain Sheet..." };
         for (int i = 0; i < 6; ++i)
         {
             auto* b = keys.add (new juce::TextButton (labels[i]));
-            b->setColour (juce::TextButton::buttonOnColourId, i == 4 ? alarm() : star());
+            if (i == 0) b->getProperties().set ("style", "primary");
+            if (i == 4) b->getProperties().set ("style", "destructive");
             addAndMakeVisible (b);
         }
         keys[0]->onClick = [this] { proc.session->learnAll(); };
@@ -382,36 +427,38 @@ public:
         keys[3]->onClick = [this] { proc.session->setModeAll (GainLockProcessor::Manual); };
         keys[4]->onClick = [this] { proc.session->resetAll(); };
         keys[5]->onClick = [this] { exportSheet(); };
-        keys[0]->setTooltip ("Every input listens now (do this during soundcheck / the first song)");
-        keys[5]->setTooltip ("Write a CSV of every input: measured level, target, and how much to change each preamp");
+        keys[0]->setTooltip (juce::String::fromUTF8 ("Every input listens now \xe2\x80\x94 do this during soundcheck or the first song"));
+        keys[5]->setTooltip ("Save a spreadsheet of every input: measured level, target, and how much to change each preamp");
         viewport.setViewedComponent (&table, false);
         viewport.setScrollBarsShown (true, false);
         addAndMakeVisible (viewport);
     }
 
-    void refresh() { table.update(); repaint(); }
+    void refresh() { table.update(); repaint (0, 0, getWidth(), 70); }
 
     void resized() override
     {
-        auto top = getLocalBounds().removeFromTop (46);
-        const int w = (top.getWidth() - 5 * 8) / 6;
-        for (int i = 0; i < keys.size(); ++i) keys[i]->setBounds (top.getX() + i * (w + 8), top.getY(), w, 44);
-        list = getLocalBounds().withTrimmedTop (62);
-        viewport.setBounds (list.reduced (8).withTrimmedTop (34));
+        const int widths[] = { 104, 92, 92, 108, 98, 168 };
+        int x = getWidth();
+        for (int i = 5; i >= 0; --i) { x -= widths[i]; keys[i]->setBounds (x, 12, widths[i], 32); x -= 8; }
+        viewport.setBounds (0, 120, getWidth(), getHeight() - 124);
         table.setSize (viewport.getWidth() - viewport.getScrollBarThickness(), juce::jmax (viewport.getHeight(), table.getHeight()));
     }
 
     void paint (juce::Graphics& g) override
     {
-        mat::glassBackground (g, list.toFloat(), 14.0f, star());
-        const int x[] = { 10, 44, 240, 420, 520, 620, 720, 820, 900, 1010 };
-        const char* head[] = { "#", "TRACK", "ROLE  (* = auto)", "MODE", "MEASURED", "TARGET", "BOARD", "TRIM", "STATUS", "WINDOW" };
-        g.setFont (fonts::mono (10.0f)); g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.5f));
-        for (int i = 0; i < 10; ++i) g.drawText (head[i], list.getX() + 8 + x[i], list.getY() + 10, 180, 20, juce::Justification::centredLeft);
-        g.setColour (juce::Colours::white.withAlpha (0.08f)); g.drawHorizontalLine (list.getY() + 40, (float) list.getX() + 10, (float) list.getRight() - 10);
+        const auto& t = theme (*this);
+        g.setColour (t.label); g.setFont (font (28.0f, Weight::Bold));
+        g.drawText ("Session", 0, 0, 400, 36, juce::Justification::centredLeft);
+        const int n = proc.session->count();
+        g.setColour (t.label2); g.setFont (font (14.0f));
+        g.drawText (juce::String (n) + (n == 1 ? " input" : " inputs") + " linked in this project", 0, 38, 400, 20, juce::Justification::centredLeft);
+        card (g, t, getLocalBounds().toFloat().withTrimmedTop (76), 14.0f);
+        static const char* head[] = { "Track", "Mode", "Measured", "Target", "Board", "Trim", "Status", "Window" };
+        g.setColour (t.label2); g.setFont (font (12.5f, Weight::Semibold));
+        for (int i = 0; i < 8; ++i) g.drawText (head[i], kCol[i], 76, 160, 44, juce::Justification::centredLeft);
+        hairline (g, t, 0, (float) getWidth(), 119);
     }
-
-    void paintOverChildren (juce::Graphics& g) override { mat::glassOverlay (g, list.toFloat(), 14.0f); }
 
 private:
     void exportSheet()
@@ -426,23 +473,21 @@ private:
     juce::OwnedArray<juce::TextButton> keys;
     SessionTable table;
     juce::Viewport viewport;
-    juce::Rectangle<int> list;
 };
 
 // ================================================================================================
-// TEMPLATE: the preference sheet (shared by every instance)
+// TEMPLATE
 // ================================================================================================
+static const int kTCol[] = { 16, 300, 450, 612, 774, 936 };
+
 class TemplateRow : public juce::Component
 {
 public:
     TemplateRow (Session& s, int roleIndex) : session (s), role (roleIndex),
-        target (-60, 0, 0.5f, ""), tol (0, 12, 0.5f, ""), range (0, 36, 1, ""), learn (3, 300, 1, " s")
+        target (-60, 0, 0.5f, ""), tol (0, 12, 0.5f, "dB"), range (0, 36, 1, "dB"), learn (3, 300, 1, "s")
     {
-        metricKey.setClickingTogglesState (false);
-        metricKey.setColour (juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
-        metricKey.onClick = [this] { edit ([] (RoleSetting& st) { st.metric = st.metric == Metric::Loudness ? Metric::Peak : Metric::Loudness; }); };
-        metricKey.setTooltip ("LUFS = gated average loudness (sustained sources). PEAK = typical hit peak (drums, click).");
-        addAndMakeVisible (metricKey);
+        metric.onChange = [this] (int i) { edit ([i] (RoleSetting& st) { st.metric = i == 0 ? Metric::Loudness : Metric::Peak; }); };
+        addAndMakeVisible (metric);
         target.onChange = [this] (float v) { edit ([v] (RoleSetting& st) { st.target = v; }); };
         tol.onChange = [this] (float v) { edit ([v] (RoleSetting& st) { st.tolerance = v; }); };
         range.onChange = [this] (float v) { edit ([v] (RoleSetting& st) { st.range = v; }); };
@@ -451,52 +496,95 @@ public:
     }
     void load (const RoleSetting& st)
     {
-        metricKey.setButtonText (st.metric == Metric::Loudness ? "LUFS" : "PEAK");
+        metric.setSelected (st.metric == Metric::Loudness ? 0 : 1);
+        target.setSuffix (st.metric == Metric::Loudness ? "LUFS" : "dBFS");
         target.setValue (st.target); tol.setValue (st.tolerance); range.setValue (st.range); learn.setValue (st.learnSec);
+        repaint();
     }
     void resized() override
     {
-        metricKey.setBounds (380, 3, 90, getHeight() - 6);
-        target.setBounds (500, 0, 110, getHeight()); tol.setBounds (640, 0, 110, getHeight());
-        range.setBounds (780, 0, 110, getHeight()); learn.setBounds (920, 0, 110, getHeight());
+        metric.setBounds (kTCol[1], 10, 116, 26);
+        target.setBounds (kTCol[2], 2, 140, 42); tol.setBounds (kTCol[3], 2, 140, 42);
+        range.setBounds (kTCol[4], 2, 140, 42); learn.setBounds (kTCol[5], 2, 140, 42);
     }
     void paint (juce::Graphics& g) override
     {
-        const auto& r = roles()[(size_t) role];
-        g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.45f)); g.setFont (fonts::mono (10.0f));
-        g.drawText (juce::String (r.group).toUpperCase(), 12, 0, 110, getHeight(), juce::Justification::centredLeft);
-        g.setColour (juce::Colour (0xffe8f0ff)); g.setFont (fonts::label (15.0f));
-        g.drawText (r.name, 120, 0, 250, getHeight(), juce::Justification::centredLeft);
+        const auto& t = theme (*this);
+        g.setColour (t.label); g.setFont (font (14.5f));
+        g.drawText (roles()[(size_t) role].name, kTCol[0], 0, 270, getHeight(), juce::Justification::centredLeft);
     }
 private:
     void edit (std::function<void (RoleSetting&)> fn)
     {
-        auto t = session.getTemplate();
-        if (role < (int) t.settings.size()) { fn (t.settings[(size_t) role]); session.setTemplate (t); load (t.settings[(size_t) role]); }
+        auto tm = session.getTemplate();
+        if (role < (int) tm.settings.size()) { fn (tm.settings[(size_t) role]); session.setTemplate (tm); load (tm.settings[(size_t) role]); }
     }
     Session& session; int role;
-    juce::TextButton metricKey;
-    NumberCell target, tol, range, learn;
+    Segmented metric { { "LUFS", "Peak" } };
+    NumberField target, tol, range, learn;
+};
+
+class TemplateList : public juce::Component
+{
+public:
+    explicit TemplateList (Session& s)
+    {
+        juce::String grp;
+        for (int i = 1; i < numRoles(); ++i)
+        {
+            const juce::String rg = roles()[(size_t) i].group;
+            if (rg != grp) { grp = rg; groups.add (rg); groupStart.add (i); }
+            addAndMakeVisible (rows.add (new TemplateRow (s, i)));
+        }
+    }
+    static constexpr int kRowH = 46, kHead = 34, kGap = 16;
+    int layout (int width)
+    {
+        int y = 0;
+        for (int gi = 0; gi < groups.size(); ++gi)
+        {
+            sectionY.set (gi, y);
+            y += kHead;
+            const int start = groupStart[gi], end = gi + 1 < groups.size() ? groupStart[gi + 1] : numRoles();
+            for (int r = start; r < end; ++r) { rows[r - 1]->setBounds (0, y, width, kRowH); y += kRowH; }
+            cardEnd.set (gi, y);
+            y += kGap;
+        }
+        return y;
+    }
+    void loadAll (const Template& tm) { for (int i = 0; i < rows.size(); ++i) rows[i]->load (tm.settings[(size_t) i + 1]); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto& t = theme (*this);
+        for (int gi = 0; gi < groups.size(); ++gi)
+        {
+            sectionHeader (g, t, groups[gi], { 0, sectionY[gi], getWidth(), kHead - 8 });
+            const int top = sectionY[gi] + kHead;
+            card (g, t, juce::Rectangle<float> (0, (float) top, (float) getWidth(), (float) (cardEnd[gi] - top)), 12.0f);
+            const int start = groupStart[gi], end = gi + 1 < groups.size() ? groupStart[gi + 1] : numRoles();
+            for (int r = start + 1; r < end; ++r) hairline (g, t, 16.0f, (float) getWidth(), (float) (top + (r - start) * kRowH));
+        }
+    }
+private:
+    juce::StringArray groups; juce::Array<int> groupStart, sectionY, cardEnd;
+    juce::OwnedArray<TemplateRow> rows;
 };
 
 class TemplateView : public juce::Component
 {
 public:
-    explicit TemplateView (GainLockProcessor& p) : proc (p)
+    explicit TemplateView (GainLockProcessor& p) : proc (p), list (*p.session)
     {
         nameLabel.setEditable (false, true, false);
-        nameLabel.setFont (fonts::display (13.0f));
-        nameLabel.setColour (juce::Label::textColourId, juce::Colour (0xffe8f0ff));
-        nameLabel.setColour (juce::Label::backgroundWhenEditingColourId, juce::Colours::white);
-        nameLabel.setColour (juce::Label::textWhenEditingColourId, Palette::ink());
-        nameLabel.onTextChange = [this] { auto t = proc.session->getTemplate(); t.name = nameLabel.getText(); proc.session->setTemplate (t); };
+        nameLabel.setFont (font (14.0f));
+        nameLabel.setTooltip ("Double-click to rename this template");
+        nameLabel.onTextChange = [this] { auto tm = proc.session->getTemplate(); tm.name = nameLabel.getText(); proc.session->setTemplate (tm); };
         addAndMakeVisible (nameLabel);
-        for (auto* b : { &saveKey, &loadKey, &defaultsKey }) { b->setColour (juce::TextButton::buttonOnColourId, star()); addAndMakeVisible (b); }
+        for (auto* b : { &saveKey, &loadKey, &defaultsKey }) addAndMakeVisible (b);
         saveKey.onClick = [this] { save(); };
         loadKey.onClick = [this] { load(); };
-        defaultsKey.onClick = [this] { auto t = Template::defaults(); t.name = proc.session->getTemplate().name; proc.session->setTemplate (t); reload(); };
-        for (int i = 1; i < numRoles(); ++i) content.addAndMakeVisible (rows.add (new TemplateRow (*proc.session, i)));
-        viewport.setViewedComponent (&content, false);
+        defaultsKey.onClick = [this] { auto tm = Template::defaults(); tm.name = proc.session->getTemplate().name; proc.session->setTemplate (tm); reload(); };
+        viewport.setViewedComponent (&list, false);
         viewport.setScrollBarsShown (true, false);
         addAndMakeVisible (viewport);
         reload();
@@ -504,59 +592,53 @@ public:
 
     void reload()
     {
-        const auto t = proc.session->getTemplate();
-        nameLabel.setText (t.name, juce::dontSendNotification);
-        for (int i = 0; i < rows.size(); ++i) rows[i]->load (t.settings[(size_t) i + 1]);
+        const auto tm = proc.session->getTemplate();
+        nameLabel.setText (tm.name, juce::dontSendNotification);
+        list.loadAll (tm);
         shownVersion = proc.session->templateVersion();
     }
-    void refresh() { if (proc.session->templateVersion() != shownVersion) reload(); }
+    void refresh() { nameLabel.setColour (juce::Label::textColourId, theme (*this).label2); if (proc.session->templateVersion() != shownVersion) reload(); }
 
     void resized() override
     {
-        nameLabel.setBounds (120, 6, 360, 34);
-        defaultsKey.setBounds (getWidth() - 190, 0, 190, 44);
-        loadKey.setBounds (defaultsKey.getX() - 128, 0, 120, 44);
-        saveKey.setBounds (loadKey.getX() - 128, 0, 120, 44);
-        list = getLocalBounds().withTrimmedTop (62);
-        viewport.setBounds (list.reduced (8).withTrimmedTop (34));
-        content.setSize (viewport.getWidth() - viewport.getScrollBarThickness(), rows.size() * 32);
-        for (int i = 0; i < rows.size(); ++i) rows[i]->setBounds (0, i * 32, content.getWidth(), 32);
+        nameLabel.setBounds (0, 36, 400, 22);
+        int x = getWidth();
+        for (auto* b : { &defaultsKey, &loadKey, &saveKey }) { const int w = b == &defaultsKey ? 150 : 104; x -= w; b->setBounds (x, 12, w, 32); x -= 8; }
+        viewport.setBounds (0, 106, getWidth(), getHeight() - 106);
+        const int w = viewport.getWidth() - viewport.getScrollBarThickness() - 4;
+        list.setSize (w, list.layout (w));
     }
 
     void paint (juce::Graphics& g) override
     {
-        mat::engraved (g, "TEMPLATE", { 0, 14, 120, 18 }, fonts::display (9.5f), Palette::ink(), juce::Justification::centredLeft);
-        mat::glassBackground (g, nameLabel.getBounds().toFloat(), 8.0f, star());
-        mat::glassBackground (g, list.toFloat(), 14.0f, star());
-        const char* head[] = { "BLOCK", "ROLE", "MEASURE", "TARGET", "WINDOW \xc2\xb1 dB", "MAX TRIM \xc2\xb1 dB", "LEARN TIME" };
-        const int x[] = { 12, 120, 380, 500, 640, 780, 920 };
-        g.setFont (fonts::mono (10.0f)); g.setColour (juce::Colour (0xffe8f0ff).withAlpha (0.5f));
-        for (int i = 0; i < 7; ++i) g.drawText (juce::String::fromUTF8 (head[i]), list.getX() + 8 + x[i], list.getY() + 10, 150, 20, juce::Justification::centredLeft);
-        g.setColour (juce::Colours::white.withAlpha (0.08f)); g.drawHorizontalLine (list.getY() + 40, (float) list.getX() + 10, (float) list.getRight() - 10);
+        const auto& t = theme (*this);
+        g.setColour (t.label); g.setFont (font (28.0f, Weight::Bold));
+        g.drawText ("Template", 0, 0, 400, 36, juce::Justification::centredLeft);
+        static const char* head[] = { "Block", "Measure", "Target", juce::CharPointer_UTF8 ("Window \xc2\xb1"), juce::CharPointer_UTF8 ("Max Trim \xc2\xb1"), "Learn Time" };
+        g.setColour (t.label2); g.setFont (font (12.5f, Weight::Semibold));
+        for (int i = 0; i < 6; ++i) g.drawText (juce::String::fromUTF8 (head[i]), kTCol[i], 76, 160, 26, juce::Justification::centredLeft);
     }
-    void paintOverChildren (juce::Graphics& g) override { mat::glassOverlay (g, list.toFloat(), 14.0f); }
 
 private:
     void save()
     {
-        chooser = std::make_unique<juce::FileChooser> ("Save GAINLOCK template", Template::folder().getChildFile (proc.session->getTemplate().name + ".gainlock"), "*.gainlock");
+        chooser = std::make_unique<juce::FileChooser> ("Save GainLock Template", Template::folder().getChildFile (proc.session->getTemplate().name + ".gainlock"), "*.gainlock");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this] (const juce::FileChooser& fc) { auto f = fc.getResult(); if (f != juce::File()) proc.session->getTemplate().save (f.withFileExtension ("gainlock")); });
     }
     void load()
     {
         Template::folder().createDirectory();
-        chooser = std::make_unique<juce::FileChooser> ("Load GAINLOCK template", Template::folder(), "*.gainlock");
+        chooser = std::make_unique<juce::FileChooser> ("Open GainLock Template", Template::folder(), "*.gainlock");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this] (const juce::FileChooser& fc) { Template t; if (Template::load (fc.getResult(), t)) { proc.session->setTemplate (t); reload(); } });
+                              [this] (const juce::FileChooser& fc) { Template tm; if (Template::load (fc.getResult(), tm)) { proc.session->setTemplate (tm); reload(); } });
     }
 
     GainLockProcessor& proc;
     juce::Label nameLabel;
-    juce::TextButton saveKey { "SAVE AS..." }, loadKey { "LOAD..." }, defaultsKey { "RESTORE DEFAULTS" };
-    juce::Component content; juce::OwnedArray<TemplateRow> rows;
+    juce::TextButton saveKey { "Save As..." }, loadKey { "Open..." }, defaultsKey { "Restore Defaults" };
+    TemplateList list;
     juce::Viewport viewport;
-    juce::Rectangle<int> list;
     std::unique_ptr<juce::FileChooser> chooser;
     int shownVersion = -1;
 };
@@ -570,14 +652,17 @@ GainLockEditor::GainLockEditor (GainLockProcessor& p) : AudioProcessorEditor (p)
     sessionView = std::make_unique<SessionView> (p);
     templateView = std::make_unique<TemplateView> (p);
     addChildComponent (*channel); addChildComponent (*sessionView); addChildComponent (*templateView);
-    int i = 0;
-    for (auto* b : { &tabChannel, &tabSession, &tabTemplate })
+    tabs.onChange = [this] (int i) { showTab (i); };
+    addAndMakeVisible (tabs);
+    appearanceButton.setTooltip ("Appearance: Automatic / Light / Dark");
+    appearanceButton.onClick = [this]
     {
-        b->setColour (juce::TextButton::buttonOnColourId, star());
-        const int idx = i++;
-        b->onClick = [this, idx] { showTab (idx); };
-        addAndMakeVisible (b);
-    }
+        const int a = ((int) proc.apvts.state.getProperty ("appearance", 0) + 1) % 3;
+        proc.apvts.state.setProperty ("appearance", a, nullptr);
+        applyAppearance();
+    };
+    addAndMakeVisible (appearanceButton);
+    applyAppearance();
     setResizable (true, true);
     setResizeLimits (kW * 3 / 4, kH * 3 / 4, kW * 3 / 2, kH * 3 / 2);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
@@ -588,13 +673,23 @@ GainLockEditor::GainLockEditor (GainLockProcessor& p) : AudioProcessorEditor (p)
 
 GainLockEditor::~GainLockEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
+void GainLockEditor::applyAppearance()
+{
+    const int a = (int) proc.apvts.state.getProperty ("appearance", 0);
+    const bool dark = a == 2 || (a == 0 && juce::Desktop::getInstance().isDarkModeActive());
+    darkShown = dark;
+    look.setTheme (dark ? Theme::darkTheme() : Theme::light());
+    static const char* names[3] = { "Auto", "Light", "Dark" };
+    appearanceButton.setButtonText (names[a]);
+    sendLookAndFeelChange();
+    repaint();
+}
+
 void GainLockEditor::showTab (int t)
 {
     tab = t;
+    tabs.setSelected (t);
     channel->setVisible (t == 0); sessionView->setVisible (t == 1); templateView->setVisible (t == 2);
-    tabChannel.setToggleState (t == 0, juce::dontSendNotification);
-    tabSession.setToggleState (t == 1, juce::dontSendNotification);
-    tabTemplate.setToggleState (t == 2, juce::dontSendNotification);
     timerCallback();
 }
 
@@ -602,47 +697,53 @@ void GainLockEditor::resized()
 {
     const float s = (float) getWidth() / (float) kW;
     for (auto* c : getChildren()) if (dynamic_cast<juce::TooltipWindow*> (c) == nullptr) c->setTransform (juce::AffineTransform::scale (s));
-    tabTemplate.setBounds (kW - 24 - 140, 26, 140, 44);
-    tabSession.setBounds (tabTemplate.getX() - 148, 26, 140, 44);
-    tabChannel.setBounds (tabSession.getX() - 148, 26, 140, 44);
+    tabs.setBounds (kW / 2 - 170, 16, 340, 32);
+    appearanceButton.setBounds (kW - 24 - 64, 16, 64, 32);
     for (juce::Component* v : { (juce::Component*) channel.get(), (juce::Component*) sessionView.get(), (juce::Component*) templateView.get() }) v->setBounds (kBody);
-    face = {};
 }
 
 void GainLockEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff2a2b2f));
-    const float s = (float) getWidth() / (float) kW;
-    g.addTransform (juce::AffineTransform::scale (s));
-    if (! face.isValid())
+    const auto& t = look.theme;
+    g.fillAll (t.bg);
+    g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kW));
+    // toolbar
+    g.setColour (t.dark ? juce::Colour (0xff2a2a2c) : juce::Colour (0xfff9f9f9)); g.fillRect (0, 0, kW, 64);
+    g.setColour (t.separator); g.fillRect (0.0f, 63.5f, (float) kW, 1.0f);
+    // app icon: rounded square, blue gradient, lock with level bars
     {
-        std::vector<prism::ui::pbr::Recess> wells;
-        for (auto* b : { &tabChannel, &tabSession, &tabTemplate }) wells.push_back ({ b->getBounds().toFloat().reduced (1.5f), 6.5f, 1.6f, 1.2f });
-        face = prism::ui::pbr::renderChassis ((float) kW, (float) kH, 2.0f, wells);
+        auto ic = juce::Rectangle<float> (22, 14, 36, 36);
+        juce::Path sq; sq.addRoundedRectangle (ic, 9.0f);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.18f), 4, { 0, 1 }).drawForPath (g, sq);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5ac8fa), ic.getX(), ic.getY(), juce::Colour (0xff0060df), ic.getRight(), ic.getBottom(), false));
+        g.fillPath (sq);
+        const juce::Point<float> c = ic.getCentre();
+        juce::Path shackle; shackle.addCentredArc (c.x, c.y - 3, 6.5f, 6.5f, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+        g.setColour (juce::Colours::white); g.strokePath (shackle, juce::PathStrokeType (2.4f));
+        g.fillRoundedRectangle (c.x - 9, c.y - 2, 18, 13, 3);
+        g.setColour (juce::Colour (0xff0a6cf0));
+        g.fillRect (c.x - 5.0f, c.y + 6.0f, 2.2f, 2.5f); g.fillRect (c.x - 1.1f, c.y + 3.5f, 2.2f, 5.0f); g.fillRect (c.x + 2.8f, c.y + 1.0f, 2.2f, 7.5f);
     }
-    g.setOpacity (1.0f);
-    g.drawImage (face, juce::Rectangle<float> (0, 0, (float) kW, (float) kH), juce::RectanglePlacement::stretchToFit);
-    for (auto pt : { juce::Point<float> (16, 16), juce::Point<float> ((float) kW - 16, 16), juce::Point<float> (16, (float) kH - 16), juce::Point<float> ((float) kW - 16, (float) kH - 16) })
-        prism::ui::pbr::drawScrew (g, pt, 7.0f);
-
-    // logo: a padlock whose shackle is a gain arc
-    {
-        const juce::Point<float> c (50, 50);
-        juce::Path shackle; shackle.addCentredArc (c.x, c.y - 4, 11, 11, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
-        g.setColour (Palette::ink()); g.strokePath (shackle, juce::PathStrokeType (3.2f));
-        g.setColour (star()); g.fillRoundedRectangle (c.x - 15, c.y - 2, 30, 22, 4);
-        g.setColour (juce::Colours::white); g.fillRect (c.x - 9, c.y + 13, 4.0f, 3.0f); g.fillRect (c.x - 3, c.y + 8, 4.0f, 8.0f); g.fillRect (c.x + 3, c.y + 4, 4.0f, 12.0f);
-    }
-    prism::ui::mat::engraved (g, "GAINLOCK", { 78, 22, 320, 34 }, prism::ui::fonts::display (27.0f), prism::ui::Palette::ink(), juce::Justification::centredLeft);
-    prism::ui::mat::engraved (g, juce::String::fromUTF8 ("INPUT GAIN COMPENSATION  \xc2\xb7  POLAR AUDIO"), { 80, 54, 420, 16 }, prism::ui::fonts::label (13.0f), prism::ui::Palette::ink2(), juce::Justification::centredLeft);
+    g.setColour (t.label); g.setFont (font (17.0f, Weight::Semibold));
+    g.drawText ("GainLock", 68, 14, 200, 20, juce::Justification::centredLeft);
+    g.setColour (t.label2); g.setFont (font (12.0f));
+    g.drawText ("Input Gain Compensation", 68, 33, 220, 16, juce::Justification::centredLeft);
+    // linked badge
     const int n = proc.session->count();
-    prism::ui::mat::engraved (g, juce::String (n) + (n == 1 ? " INPUT LINKED" : " INPUTS LINKED"), { 470, 34, 220, 20 }, prism::ui::fonts::display (9.5f), star(), juce::Justification::centredLeft);
+    const juce::String badge = juce::String (n) + (n == 1 ? " input linked" : " inputs linked");
+    const float bw = textWidth (font (12.5f, Weight::Medium), badge) + 34.0f;
+    auto b = juce::Rectangle<float> ((float) appearanceButton.getX() - 12.0f - bw, 19.0f, bw, 26.0f);
+    g.setColour (t.fill2); g.fillRoundedRectangle (b, 13.0f);
+    g.setColour (t.green); g.fillEllipse (b.getX() + 12, b.getCentreY() - 4, 8, 8);
+    g.setColour (t.label2); g.setFont (font (12.5f, Weight::Medium));
+    g.drawText (badge, b.withTrimmedLeft (26), juce::Justification::centredLeft);
 }
 
 void GainLockEditor::timerCallback()
 {
-    if (tab == 0) { channel->tickMeters(); channel->refresh(); }
+    if ((int) proc.apvts.state.getProperty ("appearance", 0) == 0 && juce::Desktop::getInstance().isDarkModeActive() != darkShown) applyAppearance();
+    if (tab == 0) channel->refresh();
     if (tab == 1) sessionView->refresh();
     if (tab == 2) templateView->refresh();
-    repaint (juce::Rectangle<int> (460, 24, 240, 40).transformedBy (juce::AffineTransform::scale ((float) getWidth() / (float) kW)));
+    repaint (juce::Rectangle<int> (800, 14, 270, 36).transformedBy (juce::AffineTransform::scale ((float) getWidth() / (float) kW)));
 }
